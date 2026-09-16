@@ -2,11 +2,11 @@
 sidebar_position: 5
 ---
 
-# GPG Key
+# GPG key
 
 To contact us, please use our GPG key.
 
-## GPG Public Key
+## GPG public key
 
 ```gpg
 -----BEGIN PGP PUBLIC KEY BLOCK-----
@@ -62,6 +62,6 @@ Y4oBFYTz3cpaDk43dOKIHWJpqgUEwbtXzs/vHbSG0h2a4wg52QxZrlwBFb9b
 -----END PGP PUBLIC KEY BLOCK-----
 ```
 
-## Download ASC file
+## Download the ASC file
 
-You can download it as ASC file from [here](https://keys.openpgp.org/vks/v1/by-fingerprint/F670A2D3626AB878A46D7AA8879FF4E05B438A11).
+You can [download the key as an ASC file](https://keys.openpgp.org/vks/v1/by-fingerprint/F670A2D3626AB878A46D7AA8879FF4E05B438A11).

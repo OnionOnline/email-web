@@ -104,6 +104,15 @@ export default function Home(): React.JSX.Element {
 						<Link className={styles.lightAction} to="mailto:contact@onion.email?key=https%3A%2F%2Fkeys.openpgp.org%2Fvks%2Fv1%2Fby-fingerprint%2FF670A2D3626AB878A46D7AA8879FF4E05B438A11">Contact Onion Email <Arrow /></Link>
 					</div>
 				</section>
+
+				<section className={styles.quoteSection} aria-label="Cypherpunk quotation">
+					<div className="container">
+						<blockquote className={styles.quote}>
+							<p>“We are defending our privacy with cryptography, with anonymous mail forwarding systems, with digital signatures, and with electronic money.”</p>
+							<footer>— <strong>Eric Hughes, <cite>A Cypherpunk’s Manifesto</cite></strong></footer>
+						</blockquote>
+					</div>
+				</section>
 			</main>
 		</Layout>
 	);

@@ -4,56 +4,56 @@ sidebar_position: 3
 
 # Email headers
 
-The system is checking the email headers for presence of the Core ID. If the Core ID is not present in the email headers, the email will continue with next checks.
+The gateway checks email headers for a Core ID. If no Core ID is present, the message continues through the remaining checks.
 
-## How to add Core ID to the email headers?
+## How to add a Core ID to email headers
 
-The Core ID header look like this:
+The Core ID header looks like this:
 
 ```txt
 X-Coreid: cb00…
 ```
 
-To add the Core ID to the email headers you need to follow few ways:
+You can add the header in several ways:
 
-1. The programmatic way
-2. Using specified email client
-3. The mass mailing solutions
-4. Plugins
+1. Programmatically
+2. With a supported email client
+3. With bulk-email software
+4. With a plugin
 
-### The programmatic way
+### Programmatically
 
 You can develop your own solution to add the Core ID to the email headers.
 
-Example in Javascript:
+JavaScript example:
 
 ```javascript
-const newHeaders = new Headers(oldheaders);
+const newHeaders = new Headers(oldHeaders);
 newHeaders.set("X-Coreid", "cb00…");
 ```
 
-In phpmailer:
+PHPMailer example:
 
 ```php
 $mail->addCustomHeader("X-Coreid", "cb00…");
 ```
 
-### Using specified email client
+### Using an email client
 
-You can use the specified email client to add the Core ID to the email headers.
+Some email clients let you add custom headers directly.
 
 The [Evolution](https://help.gnome.org/users/evolution/) email client allows you to add [custom headers](https://help.gnome.org/users/evolution/stable/mail-composer-custom-header-lines.html.en).
 
 The [Thunderbird](https://www.thunderbird.net/) email client allows you to add [custom headers](https://www.lifewire.com/arbitrary-custom-heading-email-thunderbird-1173089).
 
-The [MailMate](https://freron.com/) email client allows you to [automate the workflow process](/docs/guide/mailmate-client).
+The [MailMate](https://freron.com/) email client lets you [configure a Core ID header](/docs/guide/mailmate-client).
 
-### The mass mailing solutions
+### Bulk-email software
 
-You can modify the mass mailing software, such as [Mailtrain](https://github.com/Mailtrain-org/mailtrain) to add the Core ID to the email headers. Or develop your own plugins for the mass mailing software.
+You can modify bulk-email software such as [Mailtrain](https://github.com/Mailtrain-org/mailtrain) to add the Core ID header, or develop a plugin for your preferred software.
 
 ### Plugins
 
-There is one thread in discussion forum about the plugins for the Outlook. You can find it [here](https://www.add-in-express.com/forum/read.php?FID=5&TID=1480).
+This [discussion about Outlook plugins](https://www.add-in-express.com/forum/read.php?FID=5&TID=1480) provides additional guidance.
 
-Thunderbird has a plugin called [Header Tools Lite](https://addons.thunderbird.net/en-US/thunderbird/addon/header-tools-lite/). It allows you to add custom headers to your emails. The programmatic way is explained in [Stackoverflow](https://stackoverflow.com/questions/162057/how-do-you-insert-email-headers-with-a-thunderbird-extension).
+Thunderbird has a plugin called [Header Tools Lite](https://addons.thunderbird.net/en-US/thunderbird/addon/header-tools-lite/) that can add custom headers. A programmatic approach is also described on [Stack Overflow](https://stackoverflow.com/questions/162057/how-do-you-insert-email-headers-with-a-thunderbird-extension).

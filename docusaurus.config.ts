@@ -52,7 +52,7 @@ const config: Config = {
             'https://github.com/OnionOnline/email-web/',
           feedOptions: {
             type: 'all',
-            copyright: `CC0 2023-${new Date().getFullYear()} Onion Email`,
+            copyright: `2023-${new Date().getFullYear()} Onion Email`,
             createFeedItems: async (params) => {
               const {blogPosts, defaultCreateFeedItems, ...rest} = params;
               return defaultCreateFeedItems({
@@ -98,6 +98,15 @@ const config: Config = {
           label: 'Send encrypted email',
           to: '/docs/howto',
         },
+		{
+			label: 'Pricing',
+			to: '/pricing',
+		},
+		{
+			label: 'Sign in',
+			to: '/login',
+			position: 'right',
+		},
       ],
     },
     footer: {
@@ -118,14 +127,14 @@ const config: Config = {
               label: 'How to send e-mail?',
               to: '/docs/howto',
             },
-            {
-              label: 'Our GPG key',
-              to: '/docs/gpg-key',
-            },
+			{
+				label: 'Pricing',
+				to: '/pricing',
+			},
           ],
         },
         {
-          title: 'Reach us',
+          title: 'Contact',
           items: [
             {
               label: 'Contact',
@@ -136,8 +145,8 @@ const config: Config = {
               href: 'mailto:sales@onion.email?key=https%3A%2F%2Fkeys.openpgp.org%2Fvks%2Fv1%2Fby-fingerprint%2FF670A2D3626AB878A46D7AA8879FF4E05B438A11',
             },
             {
-              label: 'Abuse report',
-              href: 'mailto:abuse@onion.email?key=https%3A%2F%2Fkeys.openpgp.org%2Fvks%2Fv1%2Fby-fingerprint%2FF670A2D3626AB878A46D7AA8879FF4E05B438A11',
+              label: 'Our GPG key',
+              to: '/docs/gpg-key',
             },
           ],
         },
@@ -151,7 +160,7 @@ const config: Config = {
           ],
         },
       ],
-      copyright: `CC0 2023-${new Date().getFullYear()} Onion Email`,
+      copyright: `2023-${new Date().getFullYear()} Onion Email`,
     },
     prism: {
       theme: prismThemes.github,

@@ -2,67 +2,67 @@
 sidebar_position: 5
 ---
 
-# MailMate Client
+# MailMate client
 
-## Adding a CoreID Header
+## Add a Core ID header
 
-If you're looking to customize your emails sent from MailMate by adding a specific header, such as `CoreID`, this guide will walk you through the process. You can add a default value for this header, or leave it empty if you prefer.
+MailMate can add an `X-Coreid` header to outgoing messages. You can configure a default value or leave the value empty and enter it for each message.
 
-### Steps to Add the CoreID Header
+### Configure the header
 
-1. **Open Terminal**: First, you'll need to open your Terminal application. This is where you'll enter the command to add the header.
+1. **Open Terminal:** Open the Terminal application.
 
-2. **Enter the Command**: Use the following command template to add the `CoreID` header to MailMate. Replace `<your_value>` with your desired default value or leave it blank for an empty value.
+2. **Enter the command:** Run the following command. Replace `<your_value>` with the default Core ID, or leave it blank for an empty value.
 
     ```bash
     defaults write com.freron.MailMate MmAdditionalComposerHeaders "( { headerName = 'X-Coreid'; defaultValue = '<your_value>'; type = 'plain'; } )"
     ```
 
-    For example, if you want to set a default value, your command might look like this:
+    For example, to configure a default value, run:
 
     ```bash
     defaults write com.freron.MailMate MmAdditionalComposerHeaders "( { headerName = 'X-Coreid'; defaultValue = 'cb00…'; type = 'plain'; } )"
     ```
 
-    To set it with an empty value, just omit the value in the command:
+    To configure an empty value, omit the value:
 
     ```bash
     defaults write com.freron.MailMate MmAdditionalComposerHeaders "( { headerName = 'X-Coreid'; defaultValue = ''; type = 'plain'; } )"
     ```
 
-3. **Restart MailMate**: After executing the command, restart MailMate for the changes to take effect.
+3. **Restart MailMate:** Restart MailMate to apply the change.
 
-### Additional Notes
+### Additional notes
 
-- **Editing the CoreID**: The `CoreID` header can be manually edited for each email if you set a default value or left it empty.
-- **Multiple Headers**: If you need to add multiple custom headers, you can modify the command to include additional header configurations.
+- **Editing the Core ID:** You can edit the `X-Coreid` header for each message, whether you configured a default value or left it empty.
+- **Multiple headers:** To add more custom headers, include additional header configurations in the command.
 
-By following these steps, you can effectively add a `CoreID` header to your emails in MailMate, enhancing your email customization capabilities.
+MailMate will now include the configured header in outgoing messages.
 
-## Setting CoreID as Full Name in IMAP Account Settings
+## Set a Core ID as the full name for an IMAP account
 
-In addition to adding a `CoreID` header, you can also set your `CoreID` as the Full Name in your IMAP account settings within MailMate. This can be particularly useful for identification purposes. Follow these steps to set it up:
+You can also use your Core ID as the full name in MailMate's IMAP account settings.
 
-### Steps to Set CoreID as Full Name
+### Configure the full name
 
-1. **Access IMAP Account Settings**:
+1. **Open the IMAP account settings:**
    - Open MailMate.
    - Navigate to the top menu and select `File`.
    - Choose `Edit IMAP Account`.
-   - Select the account you wish to modify from the list.
+   - Select the account that you want to modify.
 
-2. **Set Full Name to CoreID**:
-   - In the account settings window, locate the field labeled `Full Name`.
-   - Enter your `CoreID` as the value for this field. For instance, you can input something like `cb00…` or any other CoreID format you are using.
+2. **Set the full name:**
+   - Locate the `Full Name` field.
+   - Enter your Core ID, such as `cb00…`.
 
-3. **Save the Changes**:
-   - After entering your CoreID, ensure you save the changes.
-   - Close the settings window and the changes should be applied to your selected IMAP account.
+3. **Save the changes:**
+   - Save the account settings.
+   - Close the settings window.
 
-### Important Notes
+### Important notes
 
-- **Visibility**: The Full Name set here will be visible to recipients of your emails as part of your email identity.
-- **Different Accounts**: If you have multiple accounts in MailMate, you can set a unique `CoreID` for each by repeating these steps for each account.
-- **Consistency**: If you are using `CoreID` in other settings or headers, ensure consistency for easier management and identification.
+- **Visibility:** Recipients will see this full name as part of your sender identity.
+- **Different accounts:** You can configure a different Core ID for each MailMate account.
+- **Consistency:** Use the same Core ID in your account name and headers when you want a consistent sender identity.
 
-By setting your `CoreID` as the Full Name in your IMAP account settings, you add another layer of customization to your MailMate configuration, enhancing your email personalization and identification.
+MailMate will use the Core ID as the sender name for messages from that account.
