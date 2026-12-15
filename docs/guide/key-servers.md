@@ -2,14 +2,12 @@
 sidebar_position: 4
 ---
 
-# The key servers
+# Find a recipient's public key
 
-If you want to send an email to someone with an Onion Email address, you need to encrypt the message with the receiver's public key. You can find the key in the public key database, such as [keys.openpgp.org](https://keys.openpgp.org/) or [pgp.mit.edu](https://pgp.mit.edu/). Otherwise, ask the receiver about their public key.
+To encrypt email for an Onion Email address, you need the recipient's OpenPGP public key. The alias and key are managed separately: Onion Email does not publish a key for every alias or encrypt the sender's message on their behalf.
 
-## How to find the public key?
+Ask the recipient for their public key or its full fingerprint. They may also publish the key on their website, in a `mailto` link, or at a public key directory such as [keys.openpgp.org](https://keys.openpgp.org/). A key may not be searchable by email address until that address has been verified by the directory.
 
-You can find the receiver's public key if they have uploaded it to a public place, such as:
+Before using a key, compare its fingerprint with one the recipient gave you through another channel. If you cannot find a key for an alias, ask its owner; do not send private content in plain text.
 
-1. GPG/PGP key servers, e.g. [keys.openpgp.org](https://keys.openpgp.org/) or [pgp.mit.edu](https://pgp.mit.edu/)
-2. Their own public place, e.g. website or GitHub
-3. They use customized `mailto` links with the `key` parameter, e.g. `mailto:contact@onion.email?key=https%3A%2F%2Fkeys.openpgp.org%2Fvks%2Fv1%2Fby-fingerprint%2FF670A2D3626AB878A46D7AA8879FF4E05B438A11`, where the value is the location of the public key in ASC format.
+Onion Email's [contact public key](/docs/gpg-key) is one example of a direct fingerprint link.

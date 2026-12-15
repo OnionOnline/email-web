@@ -1,0 +1,14 @@
+BETTER_AUTH_SECRET=replace-with-at-least-32-random-characters
+STRIPE_SECRET_KEY=sk_test_replace-me
+STRIPE_WEBHOOK_SECRET=whsec_replace-me
+STRIPE_PRICE_ID=price_replace-me
+STRIPE_ENABLED=false
+COREPAY_ENABLED=true
+COREPAY_MERCHANT_CORE_ID=
+COREPORT_ENABLED=true
+COREPORT_MERCHANT_CORE_ID=
+GATEPAY_ENABLED=false
+GATEPAY_CLIENT_ID=replace-with-gate-pay-client-id
+GATEPAY_API_SECRET=replace-with-gate-pay-payment-api-secret
+GATEPAY_CHAIN=ETH
+GATEPAY_FULL_CURR_TYPE=USDT_ETH

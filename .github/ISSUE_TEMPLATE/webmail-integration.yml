@@ -1,0 +1,62 @@
+name: Request webmail integration
+description: Ask for better Onion Email extension support on a webmail site
+title: "Webmail integration: "
+body:
+  - type: markdown
+    attributes:
+      value: "Please remove addresses, message content, and other private information from screenshots or examples."
+  - type: markdown
+    attributes:
+      value: >-
+        To verify compatibility and build the integration, please email
+        access details for a new, empty test account with this provider to
+        contact@onion.email. Do not post credentials in this public issue.
+        Do not send your personal account or an account containing confidential information.
+  - type: input
+    id: provider
+    attributes:
+      label: Webmail provider
+      placeholder: Example Mail
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: Webmail URL
+      placeholder: https://mail.example.com/
+      description: Include the sign-in or compose host, without account-specific links.
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Chrome 158
+    validations:
+      required: true
+  - type: dropdown
+    id: features
+    attributes:
+      label: Integration needed
+      multiple: true
+      options:
+        - Detect recipients and drafts
+        - Encrypt & Send action
+        - Decrypt messages on the page
+        - Plaintext send warning
+        - Direct compose URL with key parameter
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happens now, and what should happen?
+      description: Include steps to reproduce in the signed-in webmail UI, without private mail content.
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Redacted screenshots or UI details
+      description: Show the compose and Send controls if possible. Remove private information first.

@@ -14,7 +14,7 @@ const FeatureList: FeatureItem[] = [
     Svg: require('@site/static/img/icon-shield.svg').default,
     description: (
       <>
-        Onion Email will block any emails that do not have a valid Core ID and permission to communicate with you.
+        Onion Email checks each message against the recipient alias policy before forwarding.
       </>
     ),
   },
@@ -23,7 +23,7 @@ const FeatureList: FeatureItem[] = [
     Svg: require('@site/static/img/icon-document.svg').default,
     description: (
       <>
-        OpenPGP/GPG encryption is required by default. Core ID is optional and validated when present.
+        OpenPGP/GPG encryption is required by default. Core ID addresses are checked for format and checksum; identity proofs are left to recipient clients.
       </>
     ),
   },

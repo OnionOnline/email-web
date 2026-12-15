@@ -1,0 +1,125 @@
+import {createRemoteJWKSet, flattenedVerify} from 'jose';
+
+export const PRICE_PER_MONTH_CENTS = 1_000;
+export const COREPAY_BASE_URL = 'https://corepay.money';
+export const COREPORT_BASE_URL = 'https://coreport.net';
+
+export type PaymentSettings = {
+	stripe: boolean;
+	corepay: boolean;
+	coreport: boolean;
+	gatepay: boolean;
+};
+
+export function paymentSettings(env: {
+	STRIPE_ENABLED?: string;
+	COREPAY_ENABLED?: string;
+	COREPORT_ENABLED?: string;
+	GATEPAY_ENABLED?: string;
+	STRIPE_SECRET_KEY?: string;
+	STRIPE_PRICE_ID?: string;
+	COREPAY_MERCHANT_CORE_ID?: string;
+	COREPORT_MERCHANT_CORE_ID?: string;
+	GATEPAY_CLIENT_ID?: string;
+	GATEPAY_API_SECRET?: string;
+	GATEPAY_CHAIN?: string;
+	GATEPAY_FULL_CURR_TYPE?: string;
+}): PaymentSettings {
+	return {
+		stripe: env.STRIPE_ENABLED === 'true' && Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID),
+		corepay: env.COREPAY_ENABLED === 'true' && Boolean(env.COREPAY_MERCHANT_CORE_ID),
+		coreport: env.COREPORT_ENABLED === 'true' && Boolean(env.COREPORT_MERCHANT_CORE_ID),
+		gatepay: env.GATEPAY_ENABLED === 'true' && Boolean(env.GATEPAY_CLIENT_ID && env.GATEPAY_API_SECRET && env.GATEPAY_CHAIN && env.GATEPAY_FULL_CURR_TYPE),
+	};
+}
+
+function secureBaseUrl(raw: string): URL {
+	const url = new URL(raw);
+	if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error('Payment service URL must be HTTPS.');
+	return url;
+}
+
+export function corepayCheckoutUrl(base: string, merchantCoreId: string, intentId: string, alias: string, webhookUrl: string): string {
+	const url = new URL('/link', secureBaseUrl(base));
+	url.searchParams.set('address', `ping:${merchantCoreId}`);
+	url.searchParams.set('currency', 'USD');
+	url.searchParams.set('amount', '10');
+	url.searchParams.set('digitize', '1');
+	url.searchParams.set('rc', 'm');
+	url.searchParams.set('org', 'Onion Email');
+	url.searchParams.set('item', alias);
+	url.searchParams.set('wh', webhookUrl);
+	url.searchParams.set('data', JSON.stringify({intentId}));
+	return url.href;
+}
+
+export function coreportCheckoutUrl(base: string, merchantCoreId: string, orderId: string, months: number, webhookUrl: string, returnUrl: string): string {
+	const url = new URL('/link', secureBaseUrl(base));
+	url.searchParams.set('id', merchantCoreId);
+	url.searchParams.set('amount', String(months * PRICE_PER_MONTH_CENTS / 100));
+	url.searchParams.set('currency', 'USD');
+	url.searchParams.set('settle', 'USDX');
+	url.searchParams.set('strict', '1');
+	url.searchParams.set('wh', webhookUrl);
+	url.searchParams.set('wh-data', JSON.stringify({paymentOrderId: orderId}));
+	url.searchParams.set('rd', returnUrl);
+	return url.href;
+}
+
+const corepayKeys = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
+const coreportKeys = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
+
+export async function verifyCorepaySignature(signature: string | null, body: string, base = COREPAY_BASE_URL): Promise<boolean> {
+	if (!signature) return false;
+	const segments = signature.split('.');
+	if (segments.length !== 3 || !segments[0] || segments[1] !== '' || !segments[2]) return false;
+	try {
+		const jwksUrl = new URL('/.well-known/jwks.json', secureBaseUrl(base)).href;
+		let keys = corepayKeys.get(jwksUrl);
+		if (!keys) {
+			keys = createRemoteJWKSet(new URL(jwksUrl), {timeoutDuration: 5_000, cooldownDuration: 0, cacheMaxAge: 60_000});
+			corepayKeys.set(jwksUrl, keys);
+		}
+		const verified = await flattenedVerify({protected: segments[0], payload: body, signature: segments[2]}, keys, {algorithms: ['EdDSA'], crit: {b64: false}});
+		return verified.protectedHeader?.b64 === false;
+	} catch {
+		return false;
+	}
+}
+
+export async function verifyCoreportSignature(signature: string | null, body: string, base = COREPORT_BASE_URL): Promise<boolean> {
+	if (!signature) return false;
+	const segments = signature.split('.');
+	if (segments.length !== 3 || !segments[0] || segments[1] !== '' || !segments[2]) return false;
+	try {
+		const jwksUrl = new URL('/.well-known/jwks.json', secureBaseUrl(base)).href;
+		let keys = coreportKeys.get(jwksUrl);
+		if (!keys) {
+			keys = createRemoteJWKSet(new URL(jwksUrl), {timeoutDuration: 5_000, cooldownDuration: 0, cacheMaxAge: 60_000});
+			coreportKeys.set(jwksUrl, keys);
+		}
+		const verified = await flattenedVerify({protected: segments[0], payload: body, signature: segments[2]}, keys, {algorithms: ['ES256'], crit: {b64: false}});
+		return verified.protectedHeader?.b64 === false;
+	} catch {
+		return false;
+	}
+}
+
+export function paidAmountMatches(amount: unknown, currency: unknown, cents: number): boolean {
+	if (typeof amount !== 'string' && typeof amount !== 'number') return false;
+	if (!/^(?:\d+)(?:\.\d+)?$/.test(String(amount))) return false;
+	if (typeof currency !== 'string' || !['USD', 'USDX'].includes(currency.toUpperCase())) return false;
+	const paid = Number(amount);
+	return Number.isFinite(paid) && paid >= cents / 100;
+}
+
+export function addCalendarMonths(unixSeconds: number, months: number): number {
+	const date = new Date(unixSeconds * 1000);
+	const day = date.getUTCDate();
+	const next = new Date(date.getTime());
+	next.setUTCDate(1);
+	next.setUTCMonth(next.getUTCMonth() + months);
+	const last = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
+	next.setUTCDate(Math.min(day, last));
+	return Math.floor(next.getTime() / 1000);
+}
