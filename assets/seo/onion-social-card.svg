@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+	<title id="title">Onion Email — private email aliases</title>
+	<desc id="desc">A dark green Onion Email social card with the brand icon and an encrypted email route.</desc>
+	<defs>
+		<linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+			<stop stop-color="#0d2017"/>
+			<stop offset="1" stop-color="#173a29"/>
+		</linearGradient>
+		<linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+			<stop stop-color="#264b35"/>
+			<stop offset="1" stop-color="#163121"/>
+		</linearGradient>
+	</defs>
+	<rect width="1200" height="630" fill="url(#background)"/>
+	<circle cx="1110" cy="8" r="343" fill="none" stroke="#8ac79a" stroke-opacity=".12" stroke-width="2"/>
+	<circle cx="1110" cy="8" r="412" fill="none" stroke="#8ac79a" stroke-opacity=".07" stroke-width="2"/>
+	<circle cx="1110" cy="8" r="480" fill="none" stroke="#8ac79a" stroke-opacity=".05" stroke-width="2"/>
+	<g transform="translate(70 62) scale(.67)">
+		<path d="M44.617 92 4.79 69V23L44.617 0l39.828 23v46L44.617 92Z" fill="#df3935"/>
+		<path d="M44.618 21.82s21.267 17.555 21.291 31.202c.021 11.879-13.881 17.158-21.252 17.158-7.372 0-21.097-4.804-21.311-17.195-.229-13.253 21.272-31.165 21.272-31.165Z" fill="#fff"/>
+	</g>
+	<text x="149" y="106" fill="#f7f5eb" font-family="Arial, Helvetica, sans-serif" font-size="35" font-weight="700" letter-spacing="-1">Onion Email</text>
+	<rect x="70" y="178" width="343" height="43" rx="21.5" fill="#284937" stroke="#75a184" stroke-opacity=".45"/>
+	<text x="91" y="206" fill="#cde7d3" font-family="Arial, Helvetica, sans-serif" font-size="18" font-weight="700" letter-spacing="1.7">ENCRYPTED EMAIL ROUTING</text>
+	<text x="67" y="314" fill="#f7f5eb" font-family="Arial, Helvetica, sans-serif" font-size="82" font-weight="700" letter-spacing="-3">Private email</text>
+	<text x="67" y="402" fill="#f7f5eb" font-family="Arial, Helvetica, sans-serif" font-size="82" font-weight="700" letter-spacing="-3">aliases.</text>
+	<text x="72" y="470" fill="#c6d6c9" font-family="Arial, Helvetica, sans-serif" font-size="29">OpenPGP gateway for your existing inbox.</text>
+	<line x1="70" y1="555" x2="745" y2="555" stroke="#80a98b" stroke-opacity=".34"/>
+	<text x="72" y="587" fill="#a9c5b0" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="700" letter-spacing="2">ONION.EMAIL</text>
+	<rect x="801" y="125" width="327" height="385" rx="28" fill="url(#panel)" stroke="#779b81" stroke-opacity=".55"/>
+	<rect x="823" y="148" width="283" height="340" rx="18" fill="#0e261a" fill-opacity=".58" stroke="#9ac8a5" stroke-opacity=".18"/>
+	<text x="849" y="195" fill="#a9c5b0" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" letter-spacing="2">PUBLIC ALIAS</text>
+	<text x="849" y="232" fill="#f6f7f0" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="700">alex@onion.email</text>
+	<path d="M964 260v30m-10-10 10 10 10-10" fill="none" stroke="#8fbba0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+	<g transform="translate(909 305) scale(1.2)">
+		<path d="M44.617 92 4.79 69V23L44.617 0l39.828 23v46L44.617 92Z" fill="#df3935"/>
+		<path d="M44.618 21.82s21.267 17.555 21.291 31.202c.021 11.879-13.881 17.158-21.252 17.158-7.372 0-21.097-4.804-21.311-17.195-.229-13.253 21.272-31.165 21.272-31.165Z" fill="#fff"/>
+	</g>
+	<text x="850" y="454" fill="#cde7d3" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="700">PRIVATE INBOX</text>
+	<path d="m1049 445 9 9 19-21" fill="none" stroke="#83c9a0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

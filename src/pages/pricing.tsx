@@ -11,7 +11,7 @@ const examples = [
 
 export default function Pricing(): React.JSX.Element {
 	return (
-		<Layout title="Pricing" description="Onion Email costs US$10 per alias per month.">
+		<Layout title="Email Alias Pricing" description="Onion Email aliases cost US$10 per month each. Keep your destination address private, choose sender rules, and require OpenPGP encryption for incoming mail.">
 			<main className={styles.page}>
 				<section className={styles.hero}>
 					<div className={`container ${styles.heroInner}`}>

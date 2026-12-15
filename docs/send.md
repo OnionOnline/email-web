@@ -1,6 +1,8 @@
 ---
 sidebar_position: 2
-title: Send Email
+title: Send Encrypted Email
+sidebar_label: Send Email
+description: Learn how to send OpenPGP-encrypted email to an Onion Email address using the browser extension, Thunderbird, MailMate, or manual encryption.
 hide_title: true
 ---
 
@@ -55,4 +57,4 @@ For post-quantum OpenPGP keys, GnuPG commands, and compatibility limits, see [Po
 
 The gateway checks the format and checksum of `X-Coreid`, then forwards valid Core ID headers unchanged. It does not verify `X-Coreid-Proof`; the recipient client must do that. An invalid Core ID address is rejected. Core IDs in sender addresses, names, and plus tags are not interpreted as identity claims. See [Core ID Email Verification](/docs/guide/coreid-email-verification) for the headers and client-side process.
 
-The recipient may use a plus-address variation such as `username+something@onion.email`. It routes through `username@onion.email`; no separate registration is needed. See [Plus addressing](/docs/guide/create-an-alias#plus-addressing).
+The recipient may use a plus-address variation such as `first.last+something@onion.email`. It routes through `first.last@onion.email`; no separate registration is needed. See [Plus addressing](/docs/guide/create-an-alias#plus-addressing).
