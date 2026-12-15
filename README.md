@@ -46,8 +46,8 @@ This command generates static content into the `build` directory and can be serv
 
 ### Deployment
 
-1. Use `onion-email-prod` for production and `onion-email-dev` for development. Their IDs are configured in `wrangler.jsonc`.
-2. Store `BETTER_AUTH_SECRET` as a Worker secret. Configure CorePay and CorePort using [Payment methods](docs/guide/payment-methods.md). Stripe and Gate Pay remain disabled.
+1. Use `onion-email-prod` for production and `onion-email-dev` for development and Worker Previews. Their IDs are configured in `wrangler.jsonc`; `env.dev` controls `--env dev`, while `previews` controls branch Previews.
+2. Generate `BETTER_AUTH_SECRET` with `openssl rand -base64 32`. Store it as a Worker runtime secret in Production and, with a different value, in Previews Base. Keep each value stable after accounts or sessions are created. Configure CorePay and CorePort using [Payment methods](docs/guide/payment-methods.md). Stripe and Gate Pay remain disabled.
 3. If Stripe is enabled later, configure `https://onion.email/api/payments/stripe/webhook` for `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, and `customer.subscription.deleted`. Enable the Stripe customer portal.
 4. Run `npm run db:migrate:remote` for production and `npm run db:migrate:dev` for development, then `npm run deploy:worker` when ready. The inbound `email-worker` binds to both databases: only `dev@onion.email` uses development; all other recipients use production. `migrations/0001_portal_initial.sql` is a fresh-install schema; do not apply it to an existing portal database.
 
