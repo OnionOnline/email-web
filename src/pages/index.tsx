@@ -7,7 +7,7 @@ import styles from './index.module.css';
 const benefits = [
 	['01', 'Plaintext stops here', 'Messages must use OpenPGP-compatible encryption, including GPG, before they can reach your private inbox. Unencrypted mail is declined at the gateway.'],
 	['02', 'Your inbox stays private', 'Publish an Onion Email address while keeping the destination mailbox behind it undisclosed.'],
-	['03', 'Identity when useful', 'A sender may attach a Core ID for decentralized identity context. It is optional, and validated when present.'],
+	['03', 'Identity when useful', 'Core ID address headers are checked for format and checksum. Recipients verify identity proofs in their own client.'],
 ];
 
 const flow = [
@@ -21,7 +21,7 @@ const Arrow = () => <span aria-hidden="true">↗</span>;
 
 export default function Home(): React.JSX.Element {
 	return (
-		<Layout title="Encrypted email routing that refuses plaintext" description="Onion Email protects your private inbox with an encrypted email gateway. Unencrypted mail is declined, Core ID is optional, and accepted messages are forwarded securely.">
+		<Layout title="Encrypted email routing that refuses plaintext" description="Onion Email protects your private inbox with an encrypted email gateway. Unencrypted mail is declined, Core ID addresses are checked, and accepted messages are forwarded securely.">
 			<main className={styles.page}>
 				<section className={styles.hero}>
 					<div className={styles.heroGlow} aria-hidden="true" />
@@ -31,10 +31,10 @@ export default function Home(): React.JSX.Element {
 							<h1>Private email should never arrive in plaintext.</h1>
 							<p className={styles.heroLead}>Onion Email puts a strict privacy layer in front of your inbox. It accepts OpenPGP/GPG-encrypted mail, declines plaintext, and keeps your real destination address out of public view.</p>
 							<div className={styles.actions}>
-								<Link className={styles.primaryAction} to="/docs/howto">Send encrypted email <Arrow /></Link>
-								<Link className={styles.secondaryAction} to="/docs/intro">Explore the service</Link>
+								<Link className={styles.primaryAction} to="/docs/send">Send encrypted email <Arrow /></Link>
+								<Link className={styles.secondaryAction} to="/docs/guide/browser-extension">Install Extension</Link>
 							</div>
-							<p className={styles.heroNote}>OpenPGP/GPG required · Core ID optional · trusted-service exceptions supported</p>
+							<p className={styles.heroNote}>OpenPGP/GPG required · Browser Extension</p>
 						</div>
 						<div className={styles.gatewayCard} aria-label="Onion Email gateway flow">
 							<div className={styles.cardTopline}><span>Gateway policy</span><span className={styles.liveState}>Active</span></div>
@@ -48,7 +48,7 @@ export default function Home(): React.JSX.Element {
 							<div className={styles.policyList}>
 								<div><span>Encrypted OpenPGP/GPG</span><strong className={styles.accepted}>Accepted</strong></div>
 								<div><span>Unencrypted message</span><strong className={styles.declined}>Declined</strong></div>
-								<div><span>Core ID</span><strong>Optional</strong></div>
+								<div><span>Core ID address</span><strong>Checksum checked</strong></div>
 							</div>
 						</div>
 					</div>
@@ -91,7 +91,7 @@ export default function Home(): React.JSX.Element {
 						<div><p className={styles.kicker}>Clear rules, no mystery</p><h2>Built to reject, not quietly collect.</h2></div>
 						<div className={styles.transparencyCopy}>
 							<p>Messages that do not meet the recipient’s policy are declined during processing. Approved transactional senders can be allowlisted for account verification and service notices.</p>
-							<p>Core ID adds identity context when supplied, but it is not required to send encrypted mail.</p>
+							<p>A valid Core ID address can travel with email; recipients must verify any proof themselves.</p>
 							<Link to="/docs/guide/error-codes" className={styles.textLink}>Read the rejection codes <Arrow /></Link>
 						</div>
 					</div>

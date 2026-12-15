@@ -95,8 +95,8 @@ const config: Config = {
           label: 'Learn',
         },
         {
-          label: 'Send encrypted email',
-          to: '/docs/howto',
+          label: 'Send Email',
+          to: '/docs/send',
         },
 		{
 			label: 'Pricing',
@@ -106,6 +106,7 @@ const config: Config = {
 			label: 'Sign in',
 			to: '/login',
 			position: 'right',
+			className: 'navbar-sign-in-button',
 		},
       ],
     },
@@ -125,7 +126,7 @@ const config: Config = {
             },
             {
               label: 'How to send e-mail?',
-              to: '/docs/howto',
+              to: '/docs/send',
             },
 			{
 				label: 'Pricing',

@@ -4,30 +4,30 @@ import Layout from '@theme/Layout';
 import styles from './pricing.module.css';
 
 const examples = [
-	{aliases: '1 alias', duration: '30 days', total: '$1'},
-	{aliases: '1 alias', duration: '90 days', total: '$3'},
-	{aliases: '3 aliases', duration: '60 days', total: '$6'},
+	{aliases: '1 alias', total: '$10 / month'},
+	{aliases: '3 aliases', total: '$30 / month'},
+	{aliases: '5 aliases', total: '$50 / month'},
 ];
 
 export default function Pricing(): React.JSX.Element {
 	return (
-		<Layout title="Pricing" description="Onion Email costs US$1 per alias for every 30 days of service.">
+		<Layout title="Pricing" description="Onion Email costs US$10 per alias per month.">
 			<main className={styles.page}>
 				<section className={styles.hero}>
 					<div className={`container ${styles.heroInner}`}>
 						<div className={styles.intro}>
 							<p className={styles.kicker}>Simple pricing</p>
-							<h1>One alias.<br />One dollar.<br />Thirty days.</h1>
-							<p>Pay only for the aliases and time you choose. Every Onion Email alias is priced independently in 30-day periods.</p>
+							<h1>One alias.<br />Ten dollars.<br />Each month.</h1>
+							<p>Create an address that forwards to your private inbox. Set sender whitelist rules, use + address tags, and choose whether incoming messages need a signature.</p>
 						</div>
 						<article className={styles.priceCard}>
 							<p>Per email alias</p>
-							<div className={styles.price}><span>US$</span><strong>1</strong></div>
-							<p className={styles.period}>for 30 days</p>
+							<div className={styles.price}><span>US$</span><strong>10</strong></div>
+							<p className={styles.period}>per month</p>
 							<ul>
-								<li>Minimum purchase: 30 days</li>
-								<li>Extend in additional 30-day blocks</li>
-								<li>Extend one, several, or all aliases together</li>
+								<li>Default, custom, or no sender whitelist</li>
+								<li>Optional + tags, such as name+shopping@onion.email</li>
+								<li>Choose whether to require an email signature</li>
 							</ul>
 							<Link className={styles.action} to="/login">Create an alias <span aria-hidden="true">↗</span></Link>
 						</article>
@@ -38,17 +38,17 @@ export default function Pricing(): React.JSX.Element {
 					<div className="container">
 						<div className={styles.sectionHeading}>
 							<p className={styles.kicker}>Examples</p>
-							<h2>The calculation stays simple.</h2>
+							<h2>Know the monthly total.</h2>
 						</div>
 						<div className={styles.examples}>
 							{examples.map((example) => (
-								<article key={`${example.aliases}-${example.duration}`}>
-									<div><strong>{example.aliases}</strong><span>×</span><strong>{example.duration}</strong></div>
+								<article key={example.aliases}>
+									<div><strong>{example.aliases}</strong><span>×</span><strong>$10 monthly</strong></div>
 									<p>{example.total}</p>
 								</article>
 							))}
 						</div>
-						<p className={styles.formula}>aliases × number of 30-day periods × US$1</p>
+						<p className={styles.formula}>Paid aliases × US$10 per month. Available payment methods appear in your account. Existing prepaid time remains on your alias.</p>
 					</div>
 				</section>
 			</main>

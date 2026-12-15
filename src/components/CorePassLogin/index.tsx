@@ -1,0 +1,210 @@
+import React, {useEffect, useRef, useState} from 'react';
+import {QRCodeSVG} from 'qrcode.react';
+import {authClient} from '../../lib/auth-client';
+import styles from '../../pages/login.module.css';
+
+export type CorePassMode = 'login' | 'register' | 'waiting' | 'restore' | 'restore-wait' | 'restore-ready';
+type RestoreChallenge = {restoreId: string; expiresAt: number; signaturePath: string; uri: string};
+class RestoreRequestError extends Error {}
+const PASSKEY_GUIDES = [
+	{label: 'Android', preview: '/img/passkey-guides/android-preview.png', animation: '/img/passkey-guides/android.gif'},
+	{label: 'iOS', preview: '/img/passkey-guides/ios-preview.png', animation: '/img/passkey-guides/ios.gif'},
+] as const;
+
+async function postRestore<T>(path: string, body: object): Promise<T> {
+	const response = await fetch(`/webauthn/restore${path}`, {
+		method: 'POST',
+		credentials: 'same-origin',
+		cache: 'no-store',
+		headers: {'Content-Type': 'application/json'},
+		body: JSON.stringify(body),
+	});
+	const result = await response.json().catch(() => ({})) as T & {message?: string; error?: string};
+	if (!response.ok) {
+		const message = response.status === 429 ? 'Too many attempts. Please wait a minute and try again.'
+			: response.status === 404 || response.status === 405 ? 'Account recovery is not available on this site.'
+				: response.status >= 500 ? 'Account recovery is temporarily unavailable. Please try again later.'
+					: result.message || result.error || 'Account recovery could not continue.';
+		throw new RestoreRequestError(message);
+	}
+	return result;
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+	if (error instanceof Error) {
+		if (error instanceof RestoreRequestError) return error.message;
+		if (error.name === 'NotAllowedError' || error.name === 'AbortError' || /cancelled|canceled|not allowed|aborted/i.test(error.message)) return 'The passkey prompt was closed. Try again when you’re ready.';
+		if (error.name === 'NotSupportedError') return 'This browser cannot use passkeys. Try a supported browser.';
+		if (error.name === 'InvalidStateError') return 'This passkey is already registered. Try signing in or choose another passkey.';
+		if (error.name === 'TypeError' || /network|failed to fetch|offline/i.test(error.message)) return 'Check your connection and try again.';
+		if (/too many|rate limit/i.test(error.message)) return 'Too many attempts. Please wait a minute and try again.';
+	}
+	return fallback;
+}
+
+export default function CorePassLogin({disabled, pendingRegistration, mode, setMode, onBusyChange}: {disabled: boolean; pendingRegistration: boolean; mode: CorePassMode; setMode: (mode: CorePassMode) => void; onBusyChange: (busy: boolean) => void}): React.JSX.Element {
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<string>();
+	const [challenge, setChallenge] = useState<RestoreChallenge>();
+	const [selectedGuide, setSelectedGuide] = useState<(typeof PASSKEY_GUIDES)[number] | null>(null);
+	const [guideRun, setGuideRun] = useState('');
+	const guideDialog = useRef<HTMLDialogElement>(null);
+	const guideReplayCount = useRef(0);
+	const pollActive = useRef(true);
+
+	function navigate(next: CorePassMode): void {
+		setError(undefined);
+		setMode(next);
+	}
+
+	useEffect(() => {onBusyChange(busy || mode === 'waiting' || mode === 'restore-wait' || mode === 'restore-ready');}, [busy, mode, onBusyChange]);
+	useEffect(() => {pollActive.current = true; return () => {pollActive.current = false; onBusyChange(false);};}, [onBusyChange]);
+
+	useEffect(() => {
+		if (!pendingRegistration) return;
+		let active = true;
+		void fetch('/api/corepass/status', {credentials: 'same-origin', cache: 'no-store'})
+			.then(async (response) => response.ok ? response.json() as Promise<{hasPasskey: boolean; coreId: string | null}> : null)
+			.then((status) => {if (active && pollActive.current) navigate(status?.hasPasskey && !status.coreId ? 'waiting' : 'register');})
+			.catch(() => {if (active && pollActive.current) navigate('register');});
+		return () => {active = false;};
+	}, [pendingRegistration]);
+
+	useEffect(() => {
+		if (mode !== 'waiting') return;
+		let running = false;
+		let active = true;
+		const poll = async () => {
+			if (running || !active || !pollActive.current) return;
+			running = true;
+			try {
+				const response = await fetch('/api/corepass/status', {credentials: 'same-origin', cache: 'no-store'});
+				const data = response.ok ? await response.json() as {registered: boolean; coreId: string | null} : null;
+				if (active && pollActive.current && data?.registered && data.coreId) window.location.assign('/account');
+				else if (active && pollActive.current && !data) {
+					setError('We couldn’t finish creating your account. Please try again with CorePass.');
+					setMode('register');
+				}
+			} catch {
+				// A brief network interruption should not discard a pending registration.
+			} finally {running = false;}
+		};
+		void poll();
+		const timer = window.setInterval(() => void poll(), 2500);
+		return () => {active = false; window.clearInterval(timer);};
+	}, [mode]);
+
+	useEffect(() => {
+		if (mode !== 'restore-wait' || !challenge) return;
+		let running = false;
+		let active = true;
+		const poll = async () => {
+			if (running || !active || !pollActive.current) return;
+			if (Date.now() >= challenge.expiresAt * 1000) {
+				setError('Your recovery request has expired. Please start a new one.');
+				setMode('restore');
+				return;
+			}
+			running = true;
+			try {
+				const result = await postRestore<{ok: boolean; status: string}>('/complete', {restoreId: challenge.restoreId});
+				if (active && pollActive.current && result.ok && result.status === 'completed') setMode('restore-ready');
+			} catch (cause) {
+				if (active && pollActive.current) {setError(errorMessage(cause, 'We couldn’t check your recovery request. Please start again.')); setMode('restore');}
+			} finally {running = false;}
+		};
+		const timer = window.setInterval(() => void poll(), 2500);
+		return () => {active = false; window.clearInterval(timer);};
+	}, [mode, challenge]);
+
+	async function login(): Promise<void> {
+		setError(undefined); setBusy(true);
+		try {
+			const result = await authClient.signIn.passkey();
+			if (result.error) throw new Error(result.error.message || 'CorePass sign-in failed.');
+			window.location.assign('/account');
+		} catch (cause) {
+			setError(errorMessage(cause, 'We couldn’t sign you in with CorePass. Please try again or recover your account.'));
+			setBusy(false);
+		}
+	}
+
+	async function register(): Promise<void> {
+		setError(undefined); setBusy(true);
+		try {
+			const started = await authClient.signIn.anonymous();
+			if (started.error) throw new Error(started.error.message || 'Could not start registration.');
+			const added = await authClient.passkey.addPasskey({name: 'CorePass'});
+			if (added.error) throw new Error(added.error.message || 'Could not add a CorePass passkey.');
+			setMode('waiting');
+		} catch (cause) {
+			setError(errorMessage(cause, 'We couldn’t create your account. Please try again with CorePass.'));
+		} finally {setBusy(false);}
+	}
+
+	async function beginRestore(): Promise<void> {
+		setError(undefined); setBusy(true);
+		try {
+			const result = await postRestore<{restoreId: string; expiresAt: number; signaturePath: string}>('/init', {});
+			const url = `${window.location.origin}/webauthn/restore`;
+			const uri = `corepass://passkey-restore?restoreId=${encodeURIComponent(result.restoreId)}&url=${encodeURIComponent(url)}&signaturePath=${encodeURIComponent(result.signaturePath)}`;
+			setChallenge({...result, uri});
+			setMode('restore-wait');
+		} catch (cause) {
+			setError(errorMessage(cause, 'We couldn’t start account recovery. Please try again.'));
+		} finally {setBusy(false);}
+	}
+
+	async function finishRestore(): Promise<void> {
+		setError(undefined); setBusy(true);
+		try {
+			const added = await authClient.passkey.addPasskey({name: 'CorePass'});
+			if (added.error) throw new Error(added.error.message || 'Could not add your replacement passkey.');
+			window.location.assign('/account');
+		} catch (cause) {
+			setError(errorMessage(cause, 'We couldn’t add your new passkey. Please try again.'));
+			setBusy(false);
+		}
+	}
+
+	async function switchMethod(): Promise<void> {
+		await authClient.signOut();
+		window.location.assign('/login');
+	}
+
+	function backToLogin(): void {
+		setError(undefined);
+		if (pendingRegistration) void switchMethod();
+		else setMode('login');
+	}
+
+	function openGuide(guide: (typeof PASSKEY_GUIDES)[number]): void {
+		// A unique URL gives the GIF a new animation timeline even when the browser cached an earlier play.
+		setGuideRun(`${Date.now()}-${++guideReplayCount.current}`);
+		setSelectedGuide(guide);
+		guideDialog.current?.showModal();
+	}
+
+	return <div className={styles.corepassLogin}>
+		{mode === 'login' && <>
+			<button className={styles.corepassButton} type="button" onClick={() => void login()} disabled={disabled || busy}><img src="/img/corepass.svg" width="24" height="24" alt=""/>{busy ? 'Opening CorePass…' : 'Continue with CorePass'}</button>
+			<div className={styles.corepassLinks}><button type="button" onClick={() => navigate('register')}>Create an account</button><button type="button" onClick={() => navigate('restore')}>Recover account</button></div>
+		</>}
+		{mode === 'register' && <div className={styles.corepassPanel}>
+			<button className={styles.corepassButton} type="button" onClick={() => void register()} disabled={disabled || busy}><img src="/img/corepass.svg" width="24" height="24" alt=""/>{busy ? 'Creating passkey…' : 'Register with CorePass'}</button>
+			<button className={styles.textButton} type="button" onClick={backToLogin}>Back to sign in</button>
+			<div className={styles.passkeyGuides} aria-label="Set CorePass as your default passkey provider">
+				<p>Set CorePass as your default passkey provider</p>
+				<div className={styles.passkeyGuideGrid}>{PASSKEY_GUIDES.map((guide) => <button key={guide.label} className={styles.passkeyGuideButton} type="button" onClick={() => openGuide(guide)} aria-label={`Play ${guide.label} CorePass passkey guide`}><img src={guide.preview} alt="" width="320" height="370"/><span>{guide.label} guide <span aria-hidden="true">↗</span></span></button>)}</div>
+			</div>
+		</div>}
+		{mode === 'waiting' && <div className={styles.corepassPanel} role="status"><h2>Finish in CorePass</h2><p>Your passkey is ready. Approve the Core ID request in CorePass. You’ll be taken to your account when verification is complete.</p><button className={styles.textButton} type="button" onClick={() => navigate('register')}>Start registration again</button></div>}
+		{mode === 'restore' && <div className={styles.corepassPanel}><p>Use the CorePass app and the Core ID linked to your account to approve the recovery request.</p><button className={styles.corepassButton} type="button" onClick={() => void beginRestore()} disabled={disabled || busy}>{busy ? 'Preparing recovery…' : 'Start recovery'}</button><button className={styles.textButton} type="button" onClick={backToLogin}>Back to sign in</button></div>}
+		{mode === 'restore-wait' && challenge && <div className={styles.corepassPanel}><h2>Approve in CorePass</h2><p>Scan this code with CorePass or open the app on this device. Approve the recovery request there.</p><QRCodeSVG value={challenge.uri} size={210} level="M" marginSize={4} title="CorePass account recovery"/><a className={styles.continueButton} href={challenge.uri}>Open CorePass</a><p role="status">Waiting for approval…</p><button className={styles.textButton} type="button" onClick={() => navigate('restore')}>Cancel</button></div>}
+		{mode === 'restore-ready' && <div className={styles.corepassPanel}><h2>Identity verified</h2><p>Create a replacement CorePass passkey to regain access to your aliases.</p><button className={styles.corepassButton} type="button" onClick={() => void finishRestore()} disabled={busy}>{busy ? 'Adding passkey…' : 'Add replacement passkey'}</button></div>}
+		<dialog ref={guideDialog} className={styles.passkeyGuideDialog} onClose={() => setSelectedGuide(null)} onClick={(event) => {if (event.target === event.currentTarget) guideDialog.current?.close();}} aria-label={selectedGuide ? `${selectedGuide.label} CorePass passkey guide` : 'CorePass passkey guide'}>
+			{selectedGuide && <><div className={styles.passkeyGuideDialogHeader}><strong>{selectedGuide.label}: choose CorePass for passkeys</strong><button type="button" onClick={() => guideDialog.current?.close()} aria-label="Close guide">×</button></div><img key={guideRun} src={`${selectedGuide.animation}?replay=${guideRun}`} alt={`Animated steps to set CorePass as the passkey provider on ${selectedGuide.label}`} width="415" height="480"/></>}
+		</dialog>
+		{error && <p className={styles.error} role="alert">{error}</p>}
+	</div>;
+}

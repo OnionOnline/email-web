@@ -2,19 +2,19 @@
 	"$schema": "./node_modules/wrangler/config-schema.json",
 	"name": "onion-email-web",
 	"main": "./worker/index.ts",
-	"compatibility_date": "2026-08-30",
+	"compatibility_date":  "2026-12-09",
 	"compatibility_flags": ["nodejs_compat"],
 	"assets": {
 		"directory": "./build",
 		"binding": "ASSETS",
-		"run_worker_first": ["/api/*"],
+		"run_worker_first": ["/api/*", "/webauthn/data", "/webauthn/restore", "/webauthn/restore/*"],
 		"html_handling": "auto-trailing-slash",
 		"not_found_handling": "404-page"
 	},
 	"d1_databases": [{
 		"binding": "DB",
-		"database_name": "onion-email-auth",
-		"database_id": "d9dbb23b-819f-42bb-a3ba-d7051a0098a9",
+		"database_name": "onion-email-prod",
+		"database_id": "c609687d-4309-4f6d-8417-002e7500b817",
 		"migrations_dir": "./migrations"
 	}],
 	"send_email": [{
@@ -25,8 +25,30 @@
 		"crons": ["0 * * * *"]
 	},
 	"vars": {
-		"BETTER_AUTH_URL": "https://onion.email",
-		"COREPORT_BASE_URL": "https://coreport.net"
+		"STRIPE_ENABLED": "false",
+		"COREPAY_ENABLED": "true",
+		"COREPORT_ENABLED": "true",
+		"GATEPAY_ENABLED": "false"
+	},
+	"env": {
+		"dev": {
+			"d1_databases": [{
+				"binding": "DB",
+				"database_name": "onion-email-dev",
+				"database_id": "319aeb07-e7c9-475c-a7f7-bee029c9a618",
+				"migrations_dir": "./migrations"
+			}],
+			"send_email": [{
+				"name": "EMAIL",
+				"allowed_sender_addresses": ["notifications@onion.email"]
+			}],
+			"vars": {
+				"STRIPE_ENABLED": "false",
+				"COREPAY_ENABLED": "true",
+				"COREPORT_ENABLED": "true",
+				"GATEPAY_ENABLED": "false"
+			}
+		}
 	},
 	"observability": {"enabled": true, "head_sampling_rate": 1}
 }

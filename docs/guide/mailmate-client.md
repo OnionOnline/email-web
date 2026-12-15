@@ -4,6 +4,10 @@ sidebar_position: 5
 
 # MailMate client
 
+## Core ID headers
+
+The gateway checks the `X-Coreid` address format and checksum. It forwards a valid header and any `X-Coreid-Proof` unchanged; a recipient client must verify the proof. See [Core ID Email Verification](/docs/guide/coreid-email-verification) before configuring headers.
+
 ## Add a Core ID header
 
 MailMate can add an `X-Coreid` header to outgoing messages. You can configure a default value or leave the value empty and enter it for each message.
@@ -37,7 +41,11 @@ MailMate can add an `X-Coreid` header to outgoing messages. You can configure a 
 - **Editing the Core ID:** You can edit the `X-Coreid` header for each message, whether you configured a default value or left it empty.
 - **Multiple headers:** To add more custom headers, include additional header configurations in the command.
 
+When a compatible client can generate a Core ID proof, configure both `X-Coreid` and `X-Coreid-Proof` with that client's values. The proof wire format is still being finalized; do not substitute a generic signature or treat the gateway's acceptance as proof verification.
+
 MailMate will now include the configured header in outgoing messages.
+
+The shortened `cb00…` value above is illustrative. Replace it with your complete 44-character Core ID before using it as a default.
 
 ## Set a Core ID as the full name for an IMAP account
 

@@ -1,33 +1,71 @@
 .page { min-height:calc(100vh - var(--ifm-navbar-height)); display:grid; place-items:center; padding:4rem 1.5rem; background:radial-gradient(circle at 50% 15%,rgba(217,55,50,.12),transparent 24rem),linear-gradient(145deg,#fffdf8,#f3f0e6); color:#17211b; }
 .card { width:min(100%,30rem); padding:clamp(2rem,6vw,3.5rem); border:1px solid rgba(217,55,50,.16); border-radius:1rem; background:rgba(255,255,255,.86); box-shadow:0 2rem 5rem rgba(217,55,50,.1); text-align:center; backdrop-filter:blur(12px); }
 .badge { display:inline-flex; padding:.45rem .7rem; border-radius:99px; background:#e5efe8; color:#153d2d; font-size:.68rem; font-weight:750; letter-spacing:.12em; text-transform:uppercase; }
-.card h1 { margin:1.5rem 0 .75rem; font-size:clamp(2.2rem,6vw,3.2rem); letter-spacing:-.04em; line-height:1.05; }
+.card h1 { margin:1.5rem 0 .75rem; font-size:clamp(2.2rem,6vw,3.2rem); letter-spacing:-.04em; line-height:1.05; overflow-wrap:break-word; }
+.headingBrand { display:block; white-space:normal; }
 .intro { margin:0 auto 2rem; color:#5f6d64; line-height:1.65; }
-.googleButton,.continueButton { display:flex; width:100%; min-height:3.5rem; align-items:center; justify-content:center; gap:.8rem; border-radius:.5rem; font-weight:700; cursor:pointer; }
-.googleButton { border:1px solid rgba(23,33,27,.18); background:white; color:#17211b; font:inherit; font-weight:700; transition:border-color 160ms ease,box-shadow 160ms ease,transform 160ms ease; }
-.googleButton:hover:not(:disabled) { transform:translateY(-1px); border-color:#d93732; box-shadow:0 .5rem 1.4rem rgba(217,55,50,.12); }
-.googleButton:disabled { cursor:wait; opacity:.65; }
-.googleButton svg { width:1.35rem; height:1.35rem; }
+.walletButton,.continueButton { display:flex; width:100%; min-height:3.5rem; align-items:center; justify-content:center; gap:.8rem; border-radius:.5rem; font-weight:700; cursor:pointer; }
 .terms { margin:1.25rem 0 0; color:#78847d; font-size:.75rem; line-height:1.55; }
-.securityNote { display:flex; gap:.7rem; margin-top:2rem; padding-top:1.3rem; border-top:1px solid rgba(23,33,27,.1); color:#5f6d64; text-align:left; }
-.securityNote span { display:grid; flex:0 0 1.35rem; height:1.35rem; place-items:center; border-radius:50%; background:#dcebdc; color:#153d2d; font-size:.7rem; font-weight:800; }
-.securityNote p { margin:0; font-size:.78rem; line-height:1.55; }
 .status { padding:1rem; color:#5f6d64; }
-.error { margin:1rem 0 0; color:#b42318; font-size:.85rem; }
+.error { width:100%; margin:1rem 0 0; padding:.8rem 1rem; border:1px solid #f1b7b2; border-radius:.5rem; background:#fff1ef; color:#a82420; font-size:.85rem; line-height:1.5; text-align:left; }
 .signedIn { display:flex; flex-direction:column; align-items:center; }
 .signedIn img { width:4rem; height:4rem; margin-bottom:.75rem; border-radius:50%; }
 .signedIn p { margin:.25rem 0; color:#78847d; font-size:.76rem; text-transform:uppercase; letter-spacing:.1em; }
 .signedIn strong { font-size:1.3rem; }
-.signedIn span { margin:.25rem 0 1.5rem; color:#5f6d64; }
+.signedIn span { margin:.25rem 0 1.5rem; color:#5f6d64; overflow-wrap:anywhere; }
 .continueButton { background:#d93732; color:white; text-decoration:none; }
 .continueButton:hover { color:white; text-decoration:none; }
 [data-theme='dark'] .page { background:radial-gradient(circle at 50% 15%,rgba(217,55,50,.15),transparent 24rem),#0b120e; color:#eef4ef; }
 [data-theme='dark'] .card { background:rgba(19,31,24,.92); }
-[data-theme='dark'] .googleButton { border-color:rgba(255,255,255,.2); background:#18251e; color:#eef4ef; }
-[data-theme='dark'] .intro,[data-theme='dark'] .terms,[data-theme='dark'] .securityNote,[data-theme='dark'] .signedIn span { color:#a9b6ad; }
+[data-theme='dark'] .intro,[data-theme='dark'] .terms,[data-theme='dark'] .signedIn span { color:#a9b6ad; }
 
 .connectLogin { margin-top:.75rem; }
+.corepassLogin { margin-bottom:1.4rem; }
+.corepassButton { display:flex; width:100%; min-height:3.5rem; align-items:center; justify-content:center; gap:.8rem; border:1px solid #d93732; border-radius:.5rem; background:#d93732; color:white; font:inherit; font-weight:750; cursor:pointer; }
+.corepassButton:hover:not(:disabled) { background:#c92c27; border-color:#c92c27; }
+.corepassButton:disabled { opacity:.6; cursor:wait; }
+.corepassButton img { width:1.5rem; height:1.5rem; flex:none; filter:brightness(0) invert(1); }
+.corepassLinks { display:flex; justify-content:space-between; gap:1rem; margin-top:.85rem; }
+.corepassLinks button,.textButton { border:0; padding:.35rem 0; background:none; color:#d93732; font:inherit; font-size:.84rem; font-weight:700; cursor:pointer; }
+.corepassLinks button:hover,.textButton:hover { text-decoration:underline; }
+.corepassPanel { display:flex; flex-direction:column; align-items:center; gap:.9rem; }
+.corepassPanel h2 { margin:0; font-size:1.25rem; }
+.corepassPanel p { margin:0; color:#5f6d64; font-size:.88rem; line-height:1.5; }
+.corepassPanel svg { max-width:100%; height:auto; border-radius:.5rem; }
+.corepassPanel .continueButton { margin-top:.25rem; }
+.passkeyGuides { width:100%; margin-top:.35rem; padding-top:1rem; border-top:1px solid rgba(23,33,27,.15); }
+.passkeyGuides > p { margin:0 0 .8rem; font-size:.8rem; font-weight:650; }
+.passkeyGuideGrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem; }
+.passkeyGuideButton { min-width:0; padding:.45rem; border:1px solid rgba(23,33,27,.18); border-radius:.65rem; background:#fff; color:#17211b; font:inherit; font-size:.82rem; font-weight:700; cursor:pointer; }
+.passkeyGuideButton:hover { border-color:#d93732; box-shadow:0 .4rem 1rem rgba(217,55,50,.12); }
+.passkeyGuideButton:focus-visible,.passkeyGuideDialog button:focus-visible { outline:2px solid #d93732; outline-offset:3px; }
+.passkeyGuideButton img { display:block; width:100%; height:auto; aspect-ratio:320/370; object-fit:contain; border-radius:.35rem; }
+.passkeyGuideButton span { display:flex; align-items:center; justify-content:space-between; gap:.3rem; padding:.45rem .25rem .1rem; }
+.passkeyGuideButton span span { padding:0; color:#d93732; font-size:1rem; }
+.passkeyGuideDialog { width:min(30rem,calc(100vw - 2rem)); max-height:calc(100dvh - 2rem); padding:1rem; border:1px solid #d6ddd7; border-radius:.8rem; background:#fff; color:#17211b; box-shadow:0 1.5rem 4rem rgba(0,0,0,.25); }
+.passkeyGuideDialog::backdrop { background:rgba(6,15,9,.72); }
+.passkeyGuideDialogHeader { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:.8rem; text-align:left; }
+.passkeyGuideDialogHeader strong { font-size:1rem; }
+.passkeyGuideDialogHeader button { display:grid; place-items:center; flex:none; width:2rem; height:2rem; padding:0; border:1px solid #cbd4cd; border-radius:.4rem; background:#f6f8f6; color:inherit; font:inherit; font-size:1.4rem; line-height:1; cursor:pointer; }
+.passkeyGuideDialog > img { display:block; width:min(100%,415px); height:auto; margin:0 auto; border-radius:.35rem; }
+.loginDivider { display:flex; align-items:center; gap:.8rem; margin:0 0 1rem; color:#78847d; font-size:.75rem; }
+.loginDivider::before,.loginDivider::after { content:''; height:1px; flex:1; background:rgba(23,33,27,.15); }
+[data-theme='dark'] .corepassPanel p { color:#a9b6ad; }
+[data-theme='dark'] .corepassLinks button,[data-theme='dark'] .textButton { color:#ff7671; }
+[data-theme='dark'] .error { border-color:#783b37; background:#351f1e; color:#ffaaa5; }
+[data-theme='dark'] .passkeyGuides { border-top-color:rgba(255,255,255,.2); }
+[data-theme='dark'] .passkeyGuideButton,[data-theme='dark'] .passkeyGuideDialog { border-color:#46564a; background:#18251e; color:#eef4ef; }
+[data-theme='dark'] .passkeyGuideButton span span { color:#ff7671; }
+[data-theme='dark'] .passkeyGuideDialogHeader button { border-color:#46564a; background:#25382b; }
 .connectPanel { display:flex; flex-direction:column; align-items:center; gap:1rem; margin-top:1.25rem; }
 .connectPanel p { margin:0; }
 .connectPanel svg { max-width:100%; height:auto; border-radius:.5rem; }
 .cancelButton { border:0; background:transparent; color:inherit; text-decoration:underline; cursor:pointer; padding:.5rem 1rem; }
+
+.walletButton { border:1px solid rgba(23,33,27,.18); background:white; color:#17211b; font:inherit; font-weight:700; transition:border-color 160ms ease,box-shadow 160ms ease,transform 160ms ease; }
+.walletButton:hover:not(:disabled) { transform:translateY(-1px); border-color:#d93732; box-shadow:0 .5rem 1.4rem rgba(217,55,50,.12); }
+.walletButton:disabled { cursor:not-allowed; opacity:.72; }
+.walletButton svg { width:1.35rem; height:1.35rem; }
+.comingSoonBadge { display:inline-flex; align-items:center; padding:.25rem .5rem; border:1px solid #c9d5cc; border-radius:99px; background:#edf3ee; color:#385444; font-size:.65rem; font-weight:750; line-height:1; white-space:nowrap; }
+[data-theme='dark'] .walletButton { border-color:rgba(255,255,255,.2); background:#18251e; color:#eef4ef; }
+[data-theme='dark'] .comingSoonBadge { border-color:#476452; background:#25382b; color:#c1dfc7; }

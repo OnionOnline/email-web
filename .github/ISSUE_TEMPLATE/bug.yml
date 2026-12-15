@@ -1,0 +1,49 @@
+name: Bug report
+description: Report a reproducible problem with the Onion Email website or account portal
+title: "Bug: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        This issue is public. Do not include passwords, passkeys, private keys,
+        Core IDs, payment details, email content, or unredacted screenshots.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area affected
+      options:
+        - Sign in, registration, or recovery
+        - Alias and account management
+        - Payments and subscriptions
+        - Documentation or website content
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Firefox 140 on Android 16
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the page URL and actions, but remove account-specific values.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: Include any visible error text and a redacted screenshot if helpful.
+    validations:
+      required: true

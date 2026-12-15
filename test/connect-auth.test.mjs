@@ -78,13 +78,3 @@ test('Connect cancellation rejects the wrong secret and prevents redemption', as
 	assert.equal((await (await call(`status?requestId=${created.requestId}`)).json()).status, 'DENIED');
 	assert.equal((await call('redeem', credentials(created))).status, 400);
 });
-
-test('Google sign-in still starts with its configured callback', async () => {
-	const response = await fetch(`${base}/api/auth/sign-in/social`, {
-		method: 'POST', headers: {origin, 'Content-Type': 'application/json'},
-		body: JSON.stringify({provider: 'google', callbackURL: '/account'}),
-	});
-	assert.equal(response.status, 200, await response.clone().text());
-	const {url} = await response.json();
-	assert.equal(new URL(url).searchParams.get('redirect_uri'), `${origin}/api/auth/callback/google`);
-});
