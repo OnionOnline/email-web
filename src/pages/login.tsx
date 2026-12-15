@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
 import BrowserOnly from '@docusaurus/BrowserOnly';
+import Head from '@docusaurus/Head';
 import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
 import {authClient, getAuthUser} from '../lib/auth-client';
@@ -24,5 +25,5 @@ function LoginCard({mode, setMode}: {mode: CorePassMode; setMode: (mode: CorePas
 export default function Login(): React.JSX.Element {
 	const [mode, setMode] = useState<CorePassMode>('login');
 	const recovering = mode === 'restore' || mode === 'restore-wait' || mode === 'restore-ready';
-	return <Layout title={recovering ? 'Recover account' : mode === 'login' ? 'Sign in' : 'Register'} description="Access your Onion Email account with CorePass."><main className={styles.page}><section className={styles.card}><div className={styles.badge}>Private by design</div><h1>{recovering ? 'Recover account' : mode === 'login' ? <>Sign in to <span className={styles.headingBrand}>Onion Email</span></> : <>Register for <span className={styles.headingBrand}>Onion Email</span></>}</h1>{mode === 'login' && <p className={styles.intro}>Use CorePass to access your Onion Email account.</p>}<BrowserOnly fallback={<div className={styles.status}>Loading sign in…</div>}>{() => <LoginCard mode={mode} setMode={setMode}/>}</BrowserOnly></section></main></Layout>;
+	return <Layout title={recovering ? 'Recover account' : mode === 'login' ? 'Sign in' : 'Register'} description="Access your Onion Email account with CorePass."><Head><meta name="robots" content="noindex, nofollow" /></Head><main className={styles.page}><section className={styles.card}><div className={styles.badge}>Private by design</div><h1>{recovering ? 'Recover account' : mode === 'login' ? <>Sign in to <span className={styles.headingBrand}>Onion Email</span></> : <>Register for <span className={styles.headingBrand}>Onion Email</span></>}</h1>{mode === 'login' && <p className={styles.intro}>Use CorePass to access your Onion Email account.</p>}<BrowserOnly fallback={<div className={styles.status}>Loading sign in…</div>}>{() => <LoginCard mode={mode} setMode={setMode}/>}</BrowserOnly></section></main></Layout>;
 }

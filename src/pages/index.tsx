@@ -21,7 +21,7 @@ const Arrow = () => <span aria-hidden="true">↗</span>;
 
 export default function Home(): React.JSX.Element {
 	return (
-		<Layout title="Encrypted email routing that refuses plaintext" description="Onion Email protects your private inbox with an encrypted email gateway. Unencrypted mail is declined, Core ID addresses are checked, and accepted messages are forwarded securely.">
+		<Layout title="Private Email Aliases & Encrypted Forwarding" description="Create an @onion.email alias that forwards accepted mail to your private inbox. Require OpenPGP encryption, control sender rules, and keep your destination hidden.">
 			<main className={styles.page}>
 				<section className={styles.hero}>
 					<div className={styles.heroGlow} aria-hidden="true" />

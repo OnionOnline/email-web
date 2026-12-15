@@ -86,7 +86,7 @@ Patterns use RE2JS for full-address, case-insensitive matching. The API validate
 
 ### Alias restrictions and expiry notifications
 
-Operational aliases such as `admin`, `user`, `noreply`, `postmaster`, and `security` are reserved and cannot be created or assigned through the portal. `info@onion.email` is explicitly allowed as an exception.
+Operational aliases such as `admin`, `user`, `noreply`, `postmaster`, and `security`, placeholder names such as `name` and `username`, and personal pronouns such as `you`, `me`, and `their` are reserved. They cannot be created, assigned through an edit, or used to start a new payment order, including when a reserved alias already exists in D1. `info@onion.email` is explicitly allowed as an exception.
 
 The portal worker runs the hourly expiry-notification job and sends notices through the email service. The separate `email-worker` project is limited to inbound email validation and forwarding.
 

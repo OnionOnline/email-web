@@ -9,7 +9,7 @@ An Onion Email alias is a public receiving address that forwards accepted mail t
 ## Set up your address
 
 1. Sign in to your [Onion Email account](/account) and select **New redirection**.
-2. Choose an available, plain `@onion.email` address, such as `username@onion.email`. The alias itself cannot contain `+`, and operational names such as `admin` and `postmaster` are reserved.
+2. Choose an available, plain `@onion.email` address, such as `firstname.lastname@onion.email`. The alias itself cannot contain `+`. Operational names such as `admin` and `postmaster`, placeholders such as `name` and `username`, and pronouns such as `you`, `me`, and `their` are reserved and cannot be ordered.
 3. Enter the plain destination address that should receive accepted mail. It cannot contain `+` and must be different from the alias.
 4. Choose whether to **Forward + addressing**, require an email signature, or use the **Default**, **Off**, or **Custom** [sender whitelist](whitelisted-senders.md). Signing is optional by default. A matching whitelisted sender bypasses the normal checks.
 5. Create the alias and complete Stripe Checkout for its $10 monthly subscription. A paid alias starts receiving mail when the first payment is confirmed. Sponsored aliases are active without payment. If you have remaining prepaid time from an earlier purchase, Stripe begins monthly charges after that time ends.
@@ -21,11 +21,11 @@ The destination must be registered and verified for delivery. The portal does no
 When subaddressing is enabled for the domain, add a tag before `@onion.email` without creating another alias:
 
 ```text
-username+shopping@onion.email
-username+newsletters@onion.email
+first.last+shopping@onion.email
+first.last+newsletters@onion.email
 ```
 
-Both addresses use the settings of `username@onion.email`. The service records the complete incoming address in an `X-Forwarded-To` header. If **Forward + addressing** is enabled, it attempts to send `username+shopping@onion.email` to `private+shopping@example.com`; otherwise, it sends to your plain destination address. The tagged destination must be verified for delivery. A dedicated routing rule for an exact plus address can take precedence over the base alias.
+Both addresses use the settings of `first.last@onion.email`. The service records the complete incoming address in an `X-Forwarded-To` header. If **Forward + addressing** is enabled, it attempts to send `first.last+shopping@onion.email` to `private+shopping@example.com`; otherwise, it sends to your plain destination address. The tagged destination must be verified for delivery. A dedicated routing rule for an exact plus address can take precedence over the base alias.
 
 The encryption and signature settings also apply to plus-address variants. Whitelisted senders can bypass these checks when that alias uses Default or Custom mode.
 

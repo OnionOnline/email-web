@@ -9,7 +9,7 @@ import remarkFediverseUser from "remark-fediverse-user";
 
 const config: Config = {
   title: 'Onion Email',
-  tagline: 'Encrypted email routing that refuses plaintext.',
+  tagline: 'Private email aliases with OpenPGP gateway rules.',
   favicon: 'img/favicon.png',
 
   url: 'https://onion.email',
@@ -46,28 +46,7 @@ const config: Config = {
             remarkFediverseUser,
           ],
         },
-        blog: {
-          showReadingTime: true,
-          editUrl:
-            'https://github.com/OnionOnline/email-web/',
-          feedOptions: {
-            type: 'all',
-            copyright: `2023-${new Date().getFullYear()} Onion Email`,
-            createFeedItems: async (params) => {
-              const {blogPosts, defaultCreateFeedItems, ...rest} = params;
-              return defaultCreateFeedItems({
-                blogPosts: blogPosts.filter((item, index) => index < 10),
-                ...rest,
-              });
-            },
-          },
-          remarkPlugins: [
-            remarkCorepass,
-            remarkCorebc,
-            remarkCurrencyFormatter,
-            remarkFediverseUser,
-          ],
-        },
+        blog: false,
         theme: {
           customCss: require.resolve('./src/css/custom.css'),
         },
@@ -77,6 +56,14 @@ const config: Config = {
 
   themeConfig: {
     image: 'img/onion-social-card.png',
+    metadata: [
+      {property: 'og:site_name', content: 'Onion Email'},
+      {property: 'og:type', content: 'website'},
+      {property: 'og:image:width', content: '1200'},
+      {property: 'og:image:height', content: '630'},
+      {property: 'og:image:alt', content: 'Onion Email — private email aliases with OpenPGP gateway rules'},
+      {name: 'twitter:image:alt', content: 'Onion Email — private email aliases with OpenPGP gateway rules'},
+    ],
     colorMode: {
       disableSwitch: false,
       respectPrefersColorScheme: true,

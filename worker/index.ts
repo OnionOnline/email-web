@@ -75,28 +75,57 @@ const RESERVED_LOCAL_PARTS = new Set([
 	'admin',
 	'administrator',
 	'alice',
+	'anyone',
 	'billing',
 	'bob',
 	'dev',
+	'everyone',
 	'example',
 	'extension',
+	'he',
+	'her',
+	'hers',
+	'him',
+	'his',
 	'hostmaster',
+	'i',
 	'info',
+	'it',
+	'its',
 	'mailer-daemon',
+	'me',
+	'mine',
+	'my',
+	'name',
 	'no-reply',
+	'nobody',
 	'noreply',
 	'notifications',
 	'null',
 	'onion',
+	'our',
+	'ours',
 	'postmaster',
 	'privacy',
 	'root',
 	'security',
+	'she',
+	'someone',
 	'support',
 	'system',
+	'their',
+	'theirs',
+	'them',
+	'they',
+	'us',
 	'user',
+	'username',
 	'users',
+	'we',
 	'webmaster',
+	'you',
+	'your',
+	'yours',
 ]);
 const RESERVED_ADDRESS_WHITELIST = new Set(['info@onion.email']);
 
@@ -151,6 +180,10 @@ function validateSourceAddress(address: string | null): Response | null {
 	return null;
 }
 
+function validateOrderableAddress(address: string): Response | null {
+	return isReservedSourceAddress(address) ? json({error: 'That Onion Email address is reserved and cannot be ordered.'}, 400) : null;
+}
+
 async function getUser(request: Request, env: AuthEnv): Promise<{id: string; email: string} | null> {
 	const session = await createAuth(request, env).api.getSession({headers: request.headers});
 	if (!session) return null;
@@ -165,6 +198,7 @@ function serializeRedirection(row: RedirectionRow) {
 	return {
 		id: row.id,
 		sourceAddress: row.sourceAddress,
+		orderable: !isReservedSourceAddress(row.sourceAddress),
 		destinationAddress: row.destinationAddress,
 		preservePlus: row.preservePlus === 1,
 		allowWhitelist: row.whitelistMode !== 'off',
@@ -264,6 +298,8 @@ async function createSubscriptionCheckout(request: Request, user: {id: string; e
 	if (!paymentSettings(env).stripe) return json({error: 'Stripe subscriptions are unavailable.'}, 503);
 	const alias = await env.DB.prepare(`SELECT id, sourceAddress, sponsored, expiresAt FROM email_redirection WHERE id = ? AND userId = ?`).bind(id, user.id).first<{id: string; sourceAddress: string; sponsored: number; expiresAt: number}>();
 	if (!alias) return json({error: 'Alias not found.'}, 404);
+	const orderError = validateOrderableAddress(alias.sourceAddress);
+	if (orderError) return orderError;
 	if (alias.sponsored === 1) return json({error: 'Sponsored aliases do not need a subscription.'}, 400);
 	const stripe = stripeClient(env.STRIPE_SECRET_KEY);
 	const price = await stripe.prices.retrieve(env.STRIPE_PRICE_ID);
@@ -321,6 +357,8 @@ async function createCorepaySubscription(request: Request, userId: string, id: s
 	if (!paymentSettings(env).corepay) return json({error: 'CorePay subscriptions are unavailable.'}, 503);
 	const alias = await env.DB.prepare(`SELECT id, sourceAddress, sponsored FROM email_redirection WHERE id = ? AND userId = ?`).bind(id, userId).first<{id: string; sourceAddress: string; sponsored: number}>();
 	if (!alias) return json({error: 'Alias not found.'}, 404);
+	const orderError = validateOrderableAddress(alias.sourceAddress);
+	if (orderError) return orderError;
 	if (alias.sponsored === 1) return json({error: 'Sponsored aliases do not need payment.'}, 400);
 	const existing = await env.DB.prepare(`SELECT * FROM alias_subscription WHERE redirectionId = ? AND userId = ?`).bind(id, userId).first<AliasSubscriptionRow>();
 	if (existing?.provider === 'corepay') {
@@ -355,8 +393,10 @@ async function createOneTimePayment(request: Request, userId: string, id: string
 	try { body = await request.json<{months?: unknown}>(); } catch { return json({error: 'Choose how many months to add.'}, 400); }
 	if (!Number.isInteger(body.months) || Number(body.months) < 1 || Number(body.months) > 24) return json({error: 'Choose between 1 and 24 months.'}, 400);
 	const months = Number(body.months);
-	const alias = await env.DB.prepare(`SELECT id, sponsored FROM email_redirection WHERE id = ? AND userId = ?`).bind(id, userId).first<{id: string; sponsored: number}>();
+	const alias = await env.DB.prepare(`SELECT id, sourceAddress, sponsored FROM email_redirection WHERE id = ? AND userId = ?`).bind(id, userId).first<{id: string; sourceAddress: string; sponsored: number}>();
 	if (!alias) return json({error: 'Alias not found.'}, 404);
+	const orderError = validateOrderableAddress(alias.sourceAddress);
+	if (orderError) return orderError;
 	if (alias.sponsored === 1) return json({error: 'Sponsored aliases do not need payment.'}, 400);
 	const recurring = await env.DB.prepare(`SELECT provider, status, cancelAtPeriodEnd FROM alias_subscription WHERE redirectionId = ?`).bind(id).first<{provider: string; status: string; cancelAtPeriodEnd: number}>();
 	if (recurring && recurring.cancelAtPeriodEnd !== 1 && !['canceled', 'incomplete_expired'].includes(recurring.status)) return json({error: 'Cancel the recurring subscription before buying one-time months.'}, 409);
@@ -389,6 +429,8 @@ async function createGatePayPayment(request: Request, userId: string, id: string
 	const months = Number(body.months);
 	const alias = await env.DB.prepare(`SELECT id, sourceAddress, sponsored FROM email_redirection WHERE id = ? AND userId = ?`).bind(id, userId).first<{id: string; sourceAddress: string; sponsored: number}>();
 	if (!alias) return json({error: 'Alias not found.'}, 404);
+	const orderError = validateOrderableAddress(alias.sourceAddress);
+	if (orderError) return orderError;
 	if (alias.sponsored === 1) return json({error: 'Sponsored aliases do not need payment.'}, 400);
 	const recurring = await env.DB.prepare(`SELECT provider, status, cancelAtPeriodEnd FROM alias_subscription WHERE redirectionId = ?`).bind(id).first<{provider: string; status: string; cancelAtPeriodEnd: number}>();
 	if (recurring && recurring.cancelAtPeriodEnd !== 1 && !['canceled', 'incomplete_expired'].includes(recurring.status)) return json({error: 'Cancel the recurring subscription before buying one-time months.'}, 409);

@@ -1,6 +1,7 @@
 ---
 sidebar_position: 1
 title: Onion Email
+description: Learn how Onion Email aliases forward accepted mail to your private inbox while enforcing OpenPGP encryption and sender rules at the gateway.
 hide_title: true
 ---
 
@@ -16,7 +17,7 @@ hide_title: true
 	</div>
 	<div className="intro-route" aria-label="Message route from sender through Onion Email to your private inbox">
 		<div className="intro-route-label">Message route</div>
-		<div className="intro-route-node"><span className="intro-route-icon" aria-hidden="true">✉</span><div><small>Sender</small><strong>Writes to your public alias</strong><code>name@onion.email</code></div></div>
+		<div className="intro-route-node"><span className="intro-route-icon" aria-hidden="true">✉</span><div><small>Sender</small><strong>Writes to your public alias</strong><code>alex@onion.email</code></div></div>
 		<div className="intro-route-line" aria-hidden="true" />
 		<div className="intro-route-node intro-route-gateway"><img src="/img/logo.svg" alt="" width="52" height="52" /><div><small>Onion Email</small><strong>Checks your mail policy</strong><span>Encryption · signature setting · whitelist</span></div></div>
 		<div className="intro-route-line" aria-hidden="true" />

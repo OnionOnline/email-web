@@ -1,5 +1,6 @@
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import BrowserOnly from '@docusaurus/BrowserOnly';
+import Head from '@docusaurus/Head';
 import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
 import {authClient, getAuthUser} from '../lib/auth-client';
@@ -7,7 +8,7 @@ import styles from './account.module.css';
 
 type WhitelistMode = 'default' | 'off' | 'custom';
 type WhitelistEntry = {id:string;kind:'email'|'regex';value:string;sampleAddress:string|null};
-type Redirection = {id:string;sourceAddress:string;destinationAddress:string;preservePlus:boolean;whitelistMode:WhitelistMode;requireSignature:boolean;sponsored:boolean;sponsoredLevel:number|null;expiresAt:string|null;graceUntil:string|null;subscriptionStatus:string|null;paymentProvider:string|null;cancelAtPeriodEnd:boolean;renewsAt:string|null;remainingDays:number|null;active:boolean};
+type Redirection = {id:string;sourceAddress:string;orderable:boolean;destinationAddress:string;preservePlus:boolean;whitelistMode:WhitelistMode;requireSignature:boolean;sponsored:boolean;sponsoredLevel:number|null;expiresAt:string|null;graceUntil:string|null;subscriptionStatus:string|null;paymentProvider:string|null;cancelAtPeriodEnd:boolean;renewsAt:string|null;remainingDays:number|null;active:boolean};
 type PaymentMethods = {stripe:boolean;corepay:boolean;coreport:boolean;gatepay:boolean};
 type FormState = {sourceAddress:string;destinationAddress:string;preservePlus:boolean;whitelistMode:WhitelistMode;requireSignature:boolean};
 const EMPTY_FORM: FormState = {sourceAddress:'',destinationAddress:'',preservePlus:false,whitelistMode:'default',requireSignature:false};
@@ -17,7 +18,7 @@ async function api<T>(path:string,init?:RequestInit):Promise<T>{const response=a
 function RedirectionForm({initial,editing,busy,onCancel,onSave}:{initial:FormState;editing:boolean;busy:boolean;onCancel:()=>void;onSave:(form:FormState)=>Promise<void>}):React.JSX.Element{
 	const[form,setForm]=useState(initial);
 	return <form className={styles.form} onSubmit={(event)=>{event.preventDefault();void onSave(form);}}>
-		<label>Onion Email address<input type="email" required value={form.sourceAddress} placeholder="name@onion.email" onChange={(event)=>setForm({...form,sourceAddress:event.target.value})}/><small>Plain addresses only. The + character is not accepted.</small></label>
+		<label>Onion Email address<input type="email" required value={form.sourceAddress} placeholder="first.last@onion.email" onChange={(event)=>setForm({...form,sourceAddress:event.target.value})}/><small>Plain addresses only. The + character is not accepted.</small></label>
 		<label>Redirect to<input type="email" required value={form.destinationAddress} placeholder="private@example.com" onChange={(event)=>setForm({...form,destinationAddress:event.target.value})}/><small>Your private destination also needs to be a plain address.</small></label>
 		<label className={styles.checkbox}><input type="checkbox" checked={form.preservePlus} onChange={(event)=>setForm({...form,preservePlus:event.target.checked})}/><span><strong>Forward + addressing</strong><small>Send name+orders@onion.email to private+orders@example.com.</small></span></label>
 		<label className={styles.checkbox}><input type="checkbox" checked={form.requireSignature} onChange={(event)=>setForm({...form,requireSignature:event.target.checked})}/><span><strong>Require an email signature</strong><small>Reject unsigned messages. The worker checks for a signature but does not verify the sender’s key.</small></span></label>
@@ -100,9 +101,10 @@ function Portal():React.JSX.Element{
 				{!item.sponsored&&<>
 					{item.paymentProvider==='stripe'&&item.subscriptionStatus&&!['canceled','incomplete_expired','checkout_pending'].includes(item.subscriptionStatus)?<button disabled={busy} onClick={()=>void manageBilling(item.id)}>Manage Stripe</button>:null}
 					{item.paymentProvider==='corepay'&&item.subscriptionStatus==='active'?<span className={styles.providerNote}>Cancel renewals with your payment provider</span>:null}
-					{item.paymentProvider!=='corepay'&&(!item.subscriptionStatus||['canceled','incomplete_expired'].includes(item.subscriptionStatus)||item.subscriptionStatus==='checkout_pending')&&methods.stripe?<button disabled={busy} onClick={()=>void checkout(item.id,'stripe')}>Subscribe with Stripe</button>:null}
-					{(!item.subscriptionStatus||['canceled','incomplete_expired'].includes(item.subscriptionStatus)||item.subscriptionStatus==='checkout_pending'&&item.paymentProvider==='corepay')&&methods.corepay?<button disabled={busy} onClick={()=>void checkout(item.id,'corepay')}>{item.subscriptionStatus==='checkout_pending'?'Continue CorePay':'Subscribe with CorePay'}</button>:null}
-					{(methods.coreport||methods.gatepay)&&(!item.subscriptionStatus||['canceled','incomplete_expired'].includes(item.subscriptionStatus)||item.cancelAtPeriodEnd)?<div className={styles.monthPicker}><label htmlFor={`months-${item.id}`}>Add months</label><select id={`months-${item.id}`} aria-label={`Months to add to ${item.sourceAddress}`} value={monthsByAlias[item.id]??1} onChange={event=>setMonthsByAlias(current=>({...current,[item.id]:Number(event.target.value)}))}>{[1,2,3,6,12,24].map(months=><option key={months} value={months}>{months}</option>)}</select>{methods.coreport?<button disabled={busy} onClick={()=>void extend(item.id,'coreport')}>Pay once with CorePort</button>:null}{methods.gatepay?<button disabled={busy} onClick={()=>void extend(item.id,'gatepay')}>Crypto Payment · {10*(monthsByAlias[item.id]??1)} USDT</button>:null}</div>:null}
+					{!item.orderable?<span className={styles.providerNote}>Reserved address · new orders unavailable</span>:null}
+					{item.orderable&&item.paymentProvider!=='corepay'&&(!item.subscriptionStatus||['canceled','incomplete_expired'].includes(item.subscriptionStatus)||item.subscriptionStatus==='checkout_pending')&&methods.stripe?<button disabled={busy} onClick={()=>void checkout(item.id,'stripe')}>Subscribe with Stripe</button>:null}
+					{item.orderable&&(!item.subscriptionStatus||['canceled','incomplete_expired'].includes(item.subscriptionStatus)||item.subscriptionStatus==='checkout_pending'&&item.paymentProvider==='corepay')&&methods.corepay?<button disabled={busy} onClick={()=>void checkout(item.id,'corepay')}>{item.subscriptionStatus==='checkout_pending'?'Continue CorePay':'Subscribe with CorePay'}</button>:null}
+					{item.orderable&&(methods.coreport||methods.gatepay)&&(!item.subscriptionStatus||['canceled','incomplete_expired'].includes(item.subscriptionStatus)||item.cancelAtPeriodEnd)?<div className={styles.monthPicker}><label htmlFor={`months-${item.id}`}>Add months</label><select id={`months-${item.id}`} aria-label={`Months to add to ${item.sourceAddress}`} value={monthsByAlias[item.id]??1} onChange={event=>setMonthsByAlias(current=>({...current,[item.id]:Number(event.target.value)}))}>{[1,2,3,6,12,24].map(months=><option key={months} value={months}>{months}</option>)}</select>{methods.coreport?<button disabled={busy} onClick={()=>void extend(item.id,'coreport')}>Pay once with CorePort</button>:null}{methods.gatepay?<button disabled={busy} onClick={()=>void extend(item.id,'gatepay')}>Crypto Payment · {10*(monthsByAlias[item.id]??1)} USDT</button>:null}</div>:null}
 				</>}
 				<button className={styles.danger} disabled={busy} onClick={()=>void remove(item)}>Remove</button>
 			</div>
@@ -113,4 +115,4 @@ function Portal():React.JSX.Element{
 	</div></main>;
 }
 
-export default function Account():React.JSX.Element{return <Layout title="Email aliases" description="Manage Onion Email aliases and monthly subscriptions."><BrowserOnly fallback={<div className={styles.center}>Loading your account…</div>}>{()=><Portal/>}</BrowserOnly></Layout>;}
+export default function Account():React.JSX.Element{return <Layout title="Email aliases" description="Manage Onion Email aliases and monthly subscriptions."><Head><meta name="robots" content="noindex, nofollow" /></Head><BrowserOnly fallback={<div className={styles.center}>Loading your account…</div>}>{()=><Portal/>}</BrowserOnly></Layout>;}

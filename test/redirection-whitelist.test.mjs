@@ -9,7 +9,7 @@ import {transformSync} from 'esbuild';
 // Exercise the actual API functions and SQL against an isolated SQLite database.
 const source = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8').replace(/^import .*;$/gm, '');
 const code = transformSync(source.replace('export default {', 'const worker = {'), {loader: 'ts'}).code;
-const context = vm.createContext({Response, Request, crypto, URL, RE2JS, Error});
+const context = vm.createContext({Response, Request, crypto, URL, RE2JS, Error, paymentSettings: () => ({stripe: true, corepay: true, coreport: true, gatepay: true})});
 vm.runInContext(code, context);
 
 function setup() {
@@ -26,10 +26,11 @@ function setup() {
 }
 const request = (body) => new Request('https://onion.email/api/redirections', {method: 'POST', body: JSON.stringify({sourceAddress: 'test@onion.email', destinationAddress: 'private@example.com', ...body})});
 
-test('reserved sample and service addresses cannot be created or assigned by edit', async () => {
+test('reserved sample, pronoun, and service addresses cannot be created or assigned by edit', async () => {
 	const {db, env} = setup();
 	try {
-		for (const sourceAddress of ['extension@onion.email', 'alice@onion.email', 'bob@onion.email', 'example@onion.email', 'null@onion.email', 'dev@onion.email']) {
+		for (const localPart of ['extension', 'alice', 'bob', 'example', 'null', 'dev', 'you', 'your', 'yours', 'me', 'my', 'mine', 'we', 'us', 'our', 'ours', 'they', 'them', 'their', 'theirs', 'he', 'him', 'his', 'she', 'her', 'hers', 'it', 'its', 'i', 'anyone', 'everyone', 'someone', 'nobody', 'name', 'username']) {
+			const sourceAddress = `${localPart}@onion.email`;
 			const created = await context.createRedirection(request({sourceAddress}), 'owner', env);
 			assert.equal(created.status, 400, sourceAddress);
 			assert.match((await created.json()).error, /reserved/);
@@ -38,6 +39,28 @@ test('reserved sample and service addresses cannot be created or assigned by edi
 			assert.match((await edited.json()).error, /reserved/);
 		}
 		assert.equal(db.prepare("SELECT sourceAddress FROM email_redirection WHERE id = 'existing'").get().sourceAddress, 'existing@onion.email');
+	} finally {db.close();}
+});
+
+test('existing reserved aliases cannot start a payment order', async () => {
+	const {db, env} = setup();
+	try {
+		db.exec("INSERT INTO email_redirection (id, userId, sourceAddress, destinationAddress, createdAt, updatedAt) VALUES ('reserved', 'owner', 'you@onion.email', 'private@example.com', 0, 0)");
+		const orderRequest = () => new Request('https://onion.email/account', {method: 'POST', body: JSON.stringify({months: 1})});
+		for (const response of [
+			await context.createSubscriptionCheckout(orderRequest(), {id: 'owner', email: 'owner@example.com'}, 'reserved', env),
+			await context.createCorepaySubscription(orderRequest(), 'owner', 'reserved', env),
+			await context.createOneTimePayment(orderRequest(), 'owner', 'reserved', env),
+			await context.createGatePayPayment(orderRequest(), 'owner', 'reserved', env),
+		]) {
+			assert.equal(response.status, 400);
+			assert.match((await response.json()).error, /reserved.*cannot be ordered/);
+		}
+		assert.equal(db.prepare('SELECT COUNT(*) AS count FROM redirection_payment').get().count, 0);
+		assert.equal(db.prepare('SELECT COUNT(*) AS count FROM alias_subscription').get().count, 0);
+		const listed = await (await context.listRedirections('owner', env)).json();
+		assert.equal(listed.redirections.find((item) => item.id === 'reserved').orderable, false);
+		assert.equal(listed.redirections.find((item) => item.id === 'existing').orderable, true);
 	} finally {db.close();}
 });
 
