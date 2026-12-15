@@ -30,6 +30,20 @@
 		"COREPORT_ENABLED": "true",
 		"GATEPAY_ENABLED": "false"
 	},
+	"previews": {
+		"d1_databases": [{
+			"binding": "DB",
+			"database_name": "onion-email-dev",
+			"database_id": "319aeb07-e7c9-475c-a7f7-bee029c9a618",
+			"migrations_dir": "./migrations"
+		}],
+		"vars": {
+			"STRIPE_ENABLED": "false",
+			"COREPAY_ENABLED": "true",
+			"COREPORT_ENABLED": "true",
+			"GATEPAY_ENABLED": "false"
+		}
+	},
 	"env": {
 		"dev": {
 			"d1_databases": [{
