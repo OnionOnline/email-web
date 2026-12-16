@@ -13,7 +13,7 @@ function harness(fetch) {
 	const state = [], effects = [];
 	let index = 0, mounted = false;
 	const context = vm.createContext({
-		React: {createElement: (type, props, ...children) => ({type, props, children})}, styles: {}, Link: 'a', fetch, Error, RE2JS,
+		React: {createElement: (type, props, ...children) => ({type, props, children})}, styles: {}, Link: 'a', ConfirmDialog: 'confirm-dialog', fetch, Error, RE2JS,
 		...Object.fromEntries(['ArrowDown','ArrowLeft','ArrowRight','ArrowUp','ArrowUpDown','Check','ChevronLeft','ChevronRight','CreditCard','ExternalLink','Pencil','Plus','Trash2','X'].map(name => [name, name])),
 		useState(initial) {const i = index++; if (!(i in state)) state[i] = initial; return [state[i], value => {state[i] = typeof value === 'function' ? value(state[i]) : value;}];},
 		useMemo(fn) {return fn();},
@@ -123,13 +123,14 @@ test('deleting the last list uses the in-page dialog and clears the selected lis
 	let rendered=nodes(ui.render('CustomWhitelist'));
 	rendered.find(node=>node.type==='button'&&node.children.includes('Delete list')).props.onClick();
 	rendered=nodes(ui.render('CustomWhitelist'));
-	assert.ok(rendered.find(node=>node.props?.role==='dialog'));
+	const dialog=rendered.find(node=>node.type==='confirm-dialog');
+	assert.ok(dialog);
 	assert.equal(requests.length,2);
-	rendered.find(node=>node.type==='button'&&node.children.includes('Delete whitelist')).props.onClick();
+	dialog.props.onConfirm();
 	await settle();
 	rendered=nodes(ui.render('CustomWhitelist'));
 	assert.equal(requests[2].init.method,'DELETE');
-	assert.equal(rendered.some(node=>node.props?.role==='dialog'),false);
+	assert.equal(rendered.some(node=>node.type==='confirm-dialog'),false);
 	assert.equal(rendered.some(node=>node.type==='select'&&node.props.value==='main-list'),false);
 	assert.equal(rendered.some(node=>node.props?.role==='alert'),false);
 });
