@@ -17,18 +17,19 @@ async function api<T>(path:string,init?:RequestInit):Promise<T>{const response=a
 
 function RedirectionForm({initial,editing,busy,onCancel,onSave}:{initial:FormState;editing:boolean;busy:boolean;onCancel:()=>void;onSave:(form:FormState)=>Promise<void>}):React.JSX.Element{
 	const[form,setForm]=useState(initial);
+	const localPart=form.sourceAddress.split('@')[0];
 	return <form className={styles.form} onSubmit={(event)=>{event.preventDefault();void onSave(form);}}>
-		<label>Onion Email address<input type="email" required value={form.sourceAddress} placeholder="first.last@onion.email" onChange={(event)=>setForm({...form,sourceAddress:event.target.value})}/><small>Plain addresses only. The + character is not accepted.</small></label>
+		<div className={styles.addressGroup}><label htmlFor="alias-local-part">Onion Email address</label><span className={styles.addressField}><input id="alias-local-part" type="text" required maxLength={64} pattern={'[^@+\\s]+'} title="Enter an address name without @, +, or spaces" autoComplete="off" autoCapitalize="none" spellCheck={false} value={localPart} placeholder="first.last" onChange={(event)=>setForm({...form,sourceAddress:`${event.target.value}@onion.email`})}/><select aria-label="Email domain" value="@onion.email" onChange={()=>{}}><option value="@onion.email">@onion.email</option></select></span><small>Plain addresses only. The + character is not accepted.</small></div>
 		<label>Redirect to<input type="email" required value={form.destinationAddress} placeholder="private@example.com" onChange={(event)=>setForm({...form,destinationAddress:event.target.value})}/><small>Your private destination also needs to be a plain address.</small></label>
 		<label className={styles.checkbox}><input type="checkbox" checked={form.preservePlus} onChange={(event)=>setForm({...form,preservePlus:event.target.checked})}/><span><strong>Forward + addressing</strong><small>Send name+orders@onion.email to private+orders@example.com.</small></span></label>
 		<label className={styles.checkbox}><input type="checkbox" checked={form.requireSignature} onChange={(event)=>setForm({...form,requireSignature:event.target.checked})}/><span><strong>Require an email signature</strong><small>Reject unsigned messages. The worker checks for a signature but does not verify the sender’s key.</small></span></label>
-		<label>Sender whitelist<select value={form.whitelistMode} onChange={(event)=>setForm({...form,whitelistMode:event.target.value as WhitelistMode})}><option value="default">Default whitelist (default)</option><option value="off">Off — disable whitelisting</option><option value="custom">Custom — use my whitelist</option></select><small>{form.whitelistMode==='custom'?'Uses only your saved custom entries. Manage them in the Custom whitelist section of your account.':form.whitelistMode==='off'?'All senders must pass the normal encryption checks and the signature check if enabled.':'Allow the portal’s default senders for onboarding and provider verification codes.'}</small></label>
-		<p><Link to="/docs/guide/whitelisted-senders">View whitelisted email addresses</Link></p>
+		<label>Sender whitelist<select value={form.whitelistMode} onChange={(event)=>setForm({...form,whitelistMode:event.target.value as WhitelistMode})}><option value="default">Default whitelist (default)</option><option value="off">Off — disable whitelisting</option><option value="custom">Custom — use my whitelist</option></select><small>{form.whitelistMode==='custom'?<>Uses only your saved custom entries. <Link to="/account/whitelist">Manage your whitelist</Link>.</>:form.whitelistMode==='off'?'All senders must pass the normal encryption checks and the signature check if enabled.':'Allow the portal’s default senders for onboarding and provider verification codes.'}</small></label>
+		{form.whitelistMode==='default'&&<p><a href="/docs/guide/whitelisted-senders" target="_blank" rel="noopener noreferrer">View whitelisted email addresses ↗</a></p>}
 		<div className={styles.formActions}><button type="button" className={styles.secondary} onClick={onCancel}>Cancel</button><button type="submit" className={styles.primary} disabled={busy}>{busy?'Saving…':editing?'Save changes':'Create alias'}</button></div>
 	</form>;
 }
 
-function CustomWhitelist():React.JSX.Element {
+export function CustomWhitelist():React.JSX.Element {
 	const [entries,setEntries]=useState<WhitelistEntry[]>([]);
 	const [kind,setKind]=useState<'email'|'regex'>('email');
 	const [value,setValue]=useState('');
@@ -56,7 +57,7 @@ function CustomWhitelist():React.JSX.Element {
 		} catch(cause){setError(cause instanceof Error?cause.message:'Could not remove entry.');} finally{setBusy(false);}
 	}
 	return <section className={styles.whitelist} aria-labelledby="custom-whitelist-title">
-		<h2 id="custom-whitelist-title">Custom whitelist</h2>
+		<h2 id="custom-whitelist-title">Sender exceptions</h2>
 		<p>Your list is shared by your aliases set to <strong>Custom</strong>. Matching senders can send onboarding messages and verification codes without the normal encryption or signature checks. Portal defaults are not included.</p>
 		{error&&<p className={styles.error} role="alert">{error}</p>}
 		<p role="status">{loading?'Loading whitelist…':`${entries.length} / 100 entries`}{status&&` · ${status}`}</p>
@@ -68,7 +69,7 @@ function CustomWhitelist():React.JSX.Element {
 				<div><button className={styles.primary} type="submit" disabled={busy||entries.length>=100}>{busy?'Saving…':'Add whitelist entry'}</button></div>
 			</form>
 			{entries.length===100&&<p>Limit reached. Remove an entry to add another.</p>}
-			{entries.length>0?<ul className={styles.whitelistEntries}>{entries.map(entry=><li key={entry.id}><div><strong>{entry.kind==='email'?'Email':'Regex'}</strong><code>{entry.value}</code></div><button type="button" className={styles.secondary} disabled={busy} aria-label={`Remove ${entry.value}`} onClick={()=>void remove(entry.id)}>Remove</button></li>)}</ul>:<p>No custom entries yet. Aliases using Custom mode will apply normal checks to every sender until you add entries.</p>}
+			{entries.length>0?<div className={styles.tableScroll}><table className={styles.whitelistTable}><thead><tr><th scope="col">Type</th><th scope="col">Sender or pattern</th><th scope="col"><span className={styles.visuallyHidden}>Actions</span></th></tr></thead><tbody>{entries.map(entry=><tr key={entry.id}><td><span className={styles.entryType}>{entry.kind==='email'?'Email':'Regex'}</span></td><td><code>{entry.value}</code></td><td><button type="button" className={styles.secondary} disabled={busy} aria-label={`Remove ${entry.value}`} onClick={()=>void remove(entry.id)}>Remove</button></td></tr>)}</tbody></table></div>:<p className={styles.emptyWhitelist}>No custom entries yet. Aliases using Custom mode will apply normal checks to every sender until you add entries.</p>}
 		</>}
 	</section>;
 }
@@ -90,7 +91,7 @@ function Portal():React.JSX.Element{
 	if(isPending)return <div className={styles.center}>Loading your account…</div>;
 	if(!user||user.isAnonymous)return <div className={styles.center}><h1>Sign in required</h1><p>Sign in with CorePass or Connect to manage your redirections.</p><Link className={styles.primaryLink} to="/login">Sign in</Link></div>;
 	return <main className={styles.page}><div className="container">
-		<header className={styles.header}><div><p className={styles.kicker}>User area</p><h1>Email aliases</h1><p>Signed in as {user.email.endsWith('@connect.invalid') ? 'Connect wallet' : user.email.endsWith('@corepass.onion.email') ? `CorePass ${user.coreId ?? ''}` : user.email}</p></div><button className={styles.primary} onClick={()=>setFormMode('new')}>New alias</button></header>
+		<header className={styles.header}><div><p className={styles.kicker}>User area</p><h1>Email aliases</h1></div><button className={styles.primary} onClick={()=>setFormMode('new')}>New alias</button></header>
 		{error&&<div className={styles.error} role="alert">{error}<button onClick={()=>setError(undefined)} aria-label="Dismiss">×</button></div>}
 		<section className={styles.billingBar}><div><strong>US$10 per alias per month</strong><span>{hasPaymentMethods?'Choose an available payment method below. Sponsored aliases remain free.':'New payments are temporarily unavailable. Existing paid time remains on your aliases; sponsored aliases remain free.'}</span></div></section>
 		{loading?<div className={styles.empty}>Loading aliases…</div>:redirections.length===0?<div className={styles.empty}><h2>No aliases yet</h2><p>{hasPaymentMethods?'Create a private Onion Email address, then choose an available payment method.':'Create a private Onion Email address. Payment options will appear here when available.'}</p><button className={styles.primary} onClick={()=>setFormMode('new')}>Create an alias</button></div>:<div className={styles.list}>{redirections.map((item)=><article className={styles.row} key={item.id}>
@@ -109,8 +110,7 @@ function Portal():React.JSX.Element{
 				<button className={styles.danger} disabled={busy} onClick={()=>void remove(item)}>Remove</button>
 			</div>
 		</article>)}</div>}
-		<CustomWhitelist key={user.id}/>
-		<footer className={styles.accountFooter}><button onClick={()=>authClient.signOut({fetchOptions:{onSuccess:()=>window.location.assign('/')}})}>Sign out</button></footer>
+		<div className={styles.accountLinks}><Link to="/account/whitelist">Manage custom whitelist →</Link></div>
 		{formMode&&<div className={styles.modalBackdrop} role="presentation" onMouseDown={(event)=>{if(event.currentTarget===event.target)setFormMode(null);}}><section className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="redirection-form-title"><h2 id="redirection-form-title">{editing?'Edit alias':'New alias'}</h2><p>{editing?'Changes apply immediately and do not affect your paid expiry.':hasPaymentMethods?'Create the alias, then choose an available payment method.':'Create the alias now. Payment options will appear when available.'}</p><RedirectionForm key={formMode} editing={Boolean(editing)} busy={busy} initial={editing?{sourceAddress:editing.sourceAddress,destinationAddress:editing.destinationAddress,preservePlus:editing.preservePlus,whitelistMode:editing.whitelistMode ?? 'default',requireSignature:editing.requireSignature ?? false}:EMPTY_FORM} onCancel={()=>setFormMode(null)} onSave={save}/></section></div>}
 	</div></main>;
 }

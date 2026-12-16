@@ -16,7 +16,7 @@ function LoginCard({mode, setMode}: {mode: CorePassMode; setMode: (mode: CorePas
 
 	if (isPending) return <div className={styles.status}>Checking your session…</div>;
 	if (user && !user.isAnonymous) {
-		return <div className={styles.signedIn}>{user.image && <img src={user.image} alt="" referrerPolicy="no-referrer"/>}<p>Signed in as</p><strong>{user.name}</strong><span>{user.email.endsWith('@connect.invalid') ? 'Connect wallet' : user.email.endsWith('@corepass.onion.email') ? `CorePass ${user.coreId ?? ''}` : user.email}</span><Link className={styles.continueButton} to="/account">Continue to your account</Link></div>;
+		return <div className={styles.signedIn}><p>Your account is ready.</p><Link className={styles.continueButton} to="/account">Continue to your account</Link></div>;
 	}
 
 	return <><CorePassLogin disabled={isConnecting} pendingRegistration={Boolean(user?.isAnonymous)} mode={mode} setMode={setMode} onBusyChange={setIsUsingCorePass}/>{mode === 'login' && !user?.isAnonymous && <><div className={styles.loginDivider}>Other ways to continue</div><ConnectLogin disabled={isUsingCorePass} comingSoon onBusyChange={setIsConnecting}/></>}<p className={styles.terms}>By continuing, you agree to use Onion Email responsibly and accept the service privacy policy.</p></>;
