@@ -1,11 +1,37 @@
-import React from 'react';
+import React, {useEffect, useState} from 'react';
+import BrowserOnly from '@docusaurus/BrowserOnly';
 import Link from '@docusaurus/Link';
 import Layout from '@theme/Layout';
-import {ArrowRight, ArrowUpRight, BookOpen, Download, KeyRound, LockKeyhole, MailCheck, Monitor, PanelsTopLeft} from 'lucide-react';
+import {ArrowRight, ArrowUpRight, BookOpen, KeyRound, LockKeyhole, MailCheck, Monitor} from 'lucide-react';
 import styles from './extension.module.css';
 
 const CHROME_STORE = 'https://chromewebstore.google.com/detail/onion-email/pbjpjkbpnblpmknhjdejbphnkmfngnfg';
 const FIREFOX_ADDONS = 'https://addons.mozilla.org/en-US/firefox/addon/onion-email/';
+
+type BrowserStore = 'chrome' | 'firefox' | null;
+
+function detectBrowserStore(userAgent: string): BrowserStore {
+	if (/Android|iPhone|iPad|iPod|Mobile/i.test(userAgent)) return null;
+	if (/Firefox\//i.test(userAgent)) return 'firefox';
+	if (/(?:Chrome|Chromium|Edg|OPR|Vivaldi)\//i.test(userAgent)) return 'chrome';
+	return null;
+}
+
+function BrowserActions(): React.JSX.Element {
+	const [browser, setBrowser] = useState<BrowserStore | undefined>(undefined);
+	useEffect(() => setBrowser(detectBrowserStore(navigator.userAgent)), []);
+	if (browser === undefined) return <BrowserActionsPlaceholder/>;
+	if (!browser) return <div className={styles.heroActions}><a className={styles.heroAction} href="#choose-browser">All versions <ArrowRight size={19} aria-hidden="true"/></a></div>;
+	const firefox = browser === 'firefox';
+	return <div className={styles.heroActions}>
+		<a className={styles.heroAction} href={firefox ? FIREFOX_ADDONS : CHROME_STORE} target="_blank" rel="noopener noreferrer" aria-label={`Get Onion Email for ${firefox ? 'Firefox' : 'Chrome and Chromium browsers'} (opens in a new tab)`}><img src={firefox ? '/img/browser-firefox.svg' : '/img/browser-google-chrome.svg'} width="23" height="23" alt=""/>Get for {firefox ? 'Firefox' : 'Chrome'} <ArrowUpRight size={18} aria-hidden="true"/></a>
+		<a className={styles.heroSecondaryAction} href="#choose-browser">All versions <ArrowRight size={18} aria-hidden="true"/></a>
+	</div>;
+}
+
+function BrowserActionsPlaceholder(): React.JSX.Element {
+	return <div className={styles.heroActions}><span className={`${styles.heroAction} ${styles.heroActionPending}`} aria-label="Detecting your browser">Checking browser…</span><a className={styles.heroSecondaryAction} href="#choose-browser">All versions <ArrowRight size={18} aria-hidden="true"/></a></div>;
+}
 
 export default function Extension(): React.JSX.Element {
 	return <Layout title="Install the Onion Email extension" description="Install Onion Email for Chrome, Chromium-based browsers, or Firefox. Connect your local GnuPG keyring and encrypt email where you write it.">
@@ -16,7 +42,7 @@ export default function Extension(): React.JSX.Element {
 						<p className={styles.eyebrow}><span/>Browser extension</p>
 						<h1>Private mail, right where you write it.</h1>
 						<p className={styles.lead}>Onion Email brings OpenPGP actions into supported webmail pages. Encrypt a draft before sending, sign with your own key, or read an encrypted message with the GnuPG keyring on your computer.</p>
-						<a className={styles.heroAction} href="#choose-browser">Choose your browser <ArrowRight size={19} aria-hidden="true"/></a>
+						<BrowserOnly fallback={<BrowserActionsPlaceholder/>}>{() => <BrowserActions/>}</BrowserOnly>
 						<p className={styles.heroFootnote}>For desktop browsers · Uses your local GnuPG installation</p>
 					</div>
 					<div className={styles.heroPanel} aria-label="How the extension works">
@@ -34,8 +60,8 @@ export default function Extension(): React.JSX.Element {
 				<div className="container">
 					<div className={styles.sectionHeading}><p className={styles.kicker}>Get the extension</p><h2>Choose your browser.</h2><p>Install from your browser’s add-on store. You will connect it to GnuPG after installation.</p></div>
 					<div className={styles.storeGrid}>
-						<a className={styles.storeCard} href={CHROME_STORE} target="_blank" rel="noopener noreferrer" aria-label="Get Onion Email from the Chrome Web Store (opens in a new tab)"><span className={styles.storeIcon}><PanelsTopLeft size={27} aria-hidden="true"/></span><span className={styles.storeText}><small>Chrome Web Store</small><strong>Chrome &amp; Chromium browsers</strong><span>For Chrome and compatible desktop browsers that use Chrome Web Store extensions.</span></span><span className={styles.storeArrow}><ArrowUpRight size={22} aria-hidden="true"/></span></a>
-						<a className={styles.storeCard} href={FIREFOX_ADDONS} target="_blank" rel="noopener noreferrer" aria-label="Get Onion Email from Firefox Add-ons (opens in a new tab)"><span className={styles.storeIcon}><Download size={27} aria-hidden="true"/></span><span className={styles.storeText}><small>Firefox Add-ons</small><strong>Firefox</strong><span>Install the Firefox edition for webmail in your desktop browser.</span></span><span className={styles.storeArrow}><ArrowUpRight size={22} aria-hidden="true"/></span></a>
+						<a className={styles.storeCard} href={CHROME_STORE} target="_blank" rel="noopener noreferrer" aria-label="Get Onion Email from the Chrome Web Store (opens in a new tab)"><span className={`${styles.storeIcon} ${styles.chromeIcon}`}><img src="/img/browser-google-chrome.svg" width="29" height="29" alt=""/></span><span className={styles.storeText}><small>Chrome Web Store</small><strong>Chrome &amp; Chromium browsers</strong><span>For Chrome and compatible desktop browsers that use Chrome Web Store extensions.</span></span><span className={styles.storeArrow}><ArrowUpRight size={22} aria-hidden="true"/></span></a>
+						<a className={styles.storeCard} href={FIREFOX_ADDONS} target="_blank" rel="noopener noreferrer" aria-label="Get Onion Email from Firefox Add-ons (opens in a new tab)"><span className={`${styles.storeIcon} ${styles.firefoxIcon}`}><img src="/img/browser-firefox.svg" width="29" height="29" alt=""/></span><span className={styles.storeText}><small>Firefox Add-ons</small><strong>Firefox</strong><span>Install the Firefox edition for webmail in your desktop browser.</span></span><span className={styles.storeArrow}><ArrowUpRight size={22} aria-hidden="true"/></span></a>
 					</div>
 				</div>
 			</section>

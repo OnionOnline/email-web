@@ -27,6 +27,7 @@
 .form select:disabled { cursor:not-allowed; }
 .accountLinks { margin-top:1.75rem; font-weight:700; }
 .orderCard { max-width:48rem; padding:clamp(1.25rem,3vw,2rem); border:1px solid rgba(23,33,27,.13); border-radius:.8rem; background:#fffdf8; }
+.orderContent { width:100%; max-width:48rem; margin-inline:auto; }
 .orderCard h2 { margin:0 0 .5rem; font-size:1.55rem; }
 .orderCard>p { color:#657169; line-height:1.6; }
 .orderCard .error { margin-top:1rem; }

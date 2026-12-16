@@ -28,13 +28,13 @@ function OrderContent(): React.JSX.Element {
 			setBusy(false);
 		}
 	}
-	return <main className={styles.page}><div className="container">
+	return <main className={styles.page}><div className="container"><div className={styles.orderContent}>
 		<header className={styles.header}><div><p className={styles.kicker}>Your account</p><h1>Order new alias</h1><Link className={styles.iconLink} to="/account"><ArrowLeft size={17} aria-hidden="true"/>Dashboard</Link></div></header>
 		<section className={styles.orderCard}><h2>Choose your address</h2><p>Enter the Onion Email address you want to use, where accepted messages should arrive, and the sender rules for this alias. Payment options are shown in alias management when available.</p>
 			{error && <p className={styles.error} role="alert">{error}</p>}
 			<RedirectionForm initial={EMPTY_FORM} editing={false} busy={busy} whitelists={whitelists} onCancel={() => window.location.assign('/account')} onSave={create}/>
 		</section>
-	</div></main>;
+	</div></div></main>;
 }
 
 export default function Order(): React.JSX.Element {
