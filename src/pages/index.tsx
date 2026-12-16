@@ -8,6 +8,7 @@ const benefits = [
 	['01', 'Plaintext stops here', 'Messages must use OpenPGP-compatible encryption, including GPG, before they can reach your private inbox. Unencrypted mail is declined at the gateway.'],
 	['02', 'Your inbox stays private', 'Publish an Onion Email address while keeping the destination mailbox behind it undisclosed.'],
 	['03', 'Identity when useful', 'Core ID address headers are checked for format and checksum. Recipients verify identity proofs in their own client.'],
+	['04', 'Whitelists for each alias', 'Create up to 10 named sender lists and choose one for each alias. Keep trusted service senders separate across your addresses.'],
 ];
 
 const flow = [
@@ -64,6 +65,7 @@ export default function Home(): React.JSX.Element {
 						<div className={styles.benefitGrid}>
 							{benefits.map(([number, title, body]) => <article className={styles.benefitCard} key={number}><span>{number}</span><h3>{title}</h3><p>{body}</p></article>)}
 						</div>
+						<Link to="/docs/guide/whitelisted-senders" className={styles.textLink}>How sender whitelists work <Arrow /></Link>
 					</div>
 				</section>
 

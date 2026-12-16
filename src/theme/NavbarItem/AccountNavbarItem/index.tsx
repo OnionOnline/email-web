@@ -55,7 +55,7 @@ function AccountMenu(): React.JSX.Element {
 			<Link to="/account" onClick={() => {if (menu.current) menu.current.open = false;}}><LayoutDashboard size={17} aria-hidden="true"/>Dashboard</Link>
 			<Link to="/account/aliases" onClick={() => {if (menu.current) menu.current.open = false;}}><Mail size={17} aria-hidden="true"/>Email aliases</Link>
 			<Link to="/account/order" onClick={() => {if (menu.current) menu.current.open = false;}}><Plus size={17} aria-hidden="true"/>Order new alias</Link>
-			<Link to="/account/whitelist" onClick={() => {if (menu.current) menu.current.open = false;}}><ShieldCheck size={17} aria-hidden="true"/>Custom whitelist</Link>
+			<Link to="/account/whitelist" onClick={() => {if (menu.current) menu.current.open = false;}}><ShieldCheck size={17} aria-hidden="true"/>Sender whitelists</Link>
 			<button type="button" onClick={() => void authClient.signOut({fetchOptions: {onSuccess: () => window.location.assign('/')}})}><LogOut size={17} aria-hidden="true"/>Sign out</button>
 		</div>
 	</details>;

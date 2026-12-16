@@ -23,7 +23,7 @@ type AliasOrder = 'address-asc' | 'address-desc' | 'active-first' | 'expiry-soon
 const actions = [
 	{to: '/account/order', icon: Plus, title: 'Order new alias', text: 'Choose an @onion.email address and the private inbox where accepted mail should arrive.', className: 'featured'},
 	{to: '/account/aliases', icon: AtSign, title: 'Manage aliases', text: 'Edit forwarding, whitelist and signature rules, review status, and manage payments.', className: ''},
-	{to: '/account/whitelist', icon: ShieldCheck, title: 'Sender whitelist', text: 'Add or remove sender exceptions shared by aliases using your custom whitelist.', className: ''},
+	{to: '/account/whitelist', icon: ShieldCheck, title: 'Sender whitelists', text: 'Create named sender lists and choose one for each alias.', className: ''},
 	{to: '/extension', icon: Puzzle, title: 'Install extension', text: 'Add OpenPGP actions to supported webmail pages using your local GnuPG keys.', className: ''},
 ];
 

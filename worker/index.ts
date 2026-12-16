@@ -1,4 +1,4 @@
-import {RE2JS} from 're2js';
+import {validateWhitelistRegex} from '../src/lib/whitelist-regex';
 import {betterAuth} from 'better-auth';
 import {anonymous} from 'better-auth/plugins';
 import {passkey} from '@better-auth/passkey';
@@ -38,6 +38,7 @@ type RedirectionRow = {
 	preservePlus: number;
 	allowWhitelist: number | null;
 	whitelistMode: 'default' | 'off' | 'custom';
+	whitelistId: string | null;
 	requireSignature: number;
 	sponsored: number;
 	sponsored_level: number | null;
@@ -211,6 +212,7 @@ function serializeRedirection(row: RedirectionRow) {
 		preservePlus: row.preservePlus === 1,
 		allowWhitelist: row.whitelistMode !== 'off',
 		whitelistMode: row.whitelistMode ?? (row.allowWhitelist === 0 ? 'off' : 'default'),
+		whitelistId: row.whitelistId ?? null,
 		requireSignature: row.requireSignature === 1,
 		sponsored: row.sponsored === 1,
 		sponsoredLevel: row.sponsored_level,
@@ -229,16 +231,18 @@ function serializeRedirection(row: RedirectionRow) {
 }
 
 async function listRedirections(userId: string, env: AuthEnv): Promise<Response> {
-	const result = await env.DB.prepare(`SELECT r.id, r.sourceAddress, r.destinationAddress, r.preservePlus, r.allowWhitelist, r.whitelistMode, r.requireSignature, r.sponsored, r.sponsored_level, r.expiresAt, r.createdAt, r.updatedAt, s.status AS subscriptionStatus, s.graceUntil, s.currentPeriodEnd, s.cancelAtPeriodEnd, s.provider FROM email_redirection r LEFT JOIN alias_subscription s ON s.redirectionId = r.id WHERE r.userId = ? ORDER BY r.createdAt DESC`).bind(userId).all<RedirectionRow>();
+	const result = await env.DB.prepare(`SELECT r.id, r.sourceAddress, r.destinationAddress, r.preservePlus, r.allowWhitelist, r.whitelistMode, r.whitelistId, r.requireSignature, r.sponsored, r.sponsored_level, r.expiresAt, r.createdAt, r.updatedAt, s.status AS subscriptionStatus, s.graceUntil, s.currentPeriodEnd, s.cancelAtPeriodEnd, s.provider FROM email_redirection r LEFT JOIN alias_subscription s ON s.redirectionId = r.id WHERE r.userId = ? ORDER BY r.createdAt DESC`).bind(userId).all<RedirectionRow>();
 	return json({redirections: result.results.map(serializeRedirection)});
 }
 
 async function createRedirection(request: Request, userId: string, env: AuthEnv): Promise<Response> {
-	const body = await request.json<{sourceAddress?: unknown; destinationAddress?: unknown; preservePlus?: unknown; allowWhitelist?: unknown; whitelistMode?: unknown; requireSignature?: unknown}>();
+	const body = await request.json<{sourceAddress?: unknown; destinationAddress?: unknown; preservePlus?: unknown; allowWhitelist?: unknown; whitelistMode?: unknown; whitelistId?: unknown; requireSignature?: unknown}>();
 	if (body.allowWhitelist !== undefined && typeof body.allowWhitelist !== 'boolean') return json({error: 'Whitelist preference must be a boolean.'}, 400);
 	if (body.requireSignature !== undefined && typeof body.requireSignature !== 'boolean') return json({error: 'Signature preference must be a boolean.'}, 400);
 	if (body.whitelistMode !== undefined && (typeof body.whitelistMode !== 'string' || !['default', 'off', 'custom'].includes(body.whitelistMode))) return json({error: 'Choose default, off, or custom whitelist.'}, 400);
 	const whitelistMode = body.whitelistMode as string | undefined ?? (body.allowWhitelist === undefined ? undefined : body.allowWhitelist ? 'default' : 'off');
+	const whitelistId = whitelistMode === 'custom' ? body.whitelistId : null;
+	if (whitelistMode === 'custom' && (typeof whitelistId !== 'string' || !(await env.DB.prepare('SELECT id FROM sender_whitelist WHERE id = ? AND userId = ?').bind(whitelistId, userId).first()))) return json({error: 'Select one of your sender whitelists.'}, 400);
 	const sourceAddress = normalizeAddress(body.sourceAddress);
 	const destinationAddress = normalizeAddress(body.destinationAddress);
 	const sourceError = validateSourceAddress(sourceAddress);
@@ -248,8 +252,8 @@ async function createRedirection(request: Request, userId: string, env: AuthEnv)
 	const now = Math.floor(Date.now() / 1000);
 	try {
 		const id = crypto.randomUUID();
-		await env.DB.prepare(`INSERT INTO email_redirection (id, userId, sourceAddress, destinationAddress, preservePlus, allowWhitelist, whitelistMode, requireSignature, expiresAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`).bind(id, userId, sourceAddress, destinationAddress, body.preservePlus === true ? 1 : 0, whitelistMode === 'off' ? 0 : 1, whitelistMode ?? 'default', body.requireSignature === true ? 1 : 0, now, now).run();
-		const row = await env.DB.prepare(`SELECT id, sourceAddress, destinationAddress, preservePlus, allowWhitelist, whitelistMode, requireSignature, sponsored, sponsored_level, expiresAt, createdAt, updatedAt FROM email_redirection WHERE id = ?`).bind(id).first<RedirectionRow>();
+		await env.DB.prepare(`INSERT INTO email_redirection (id, userId, sourceAddress, destinationAddress, preservePlus, allowWhitelist, whitelistMode, whitelistId, requireSignature, expiresAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`).bind(id, userId, sourceAddress, destinationAddress, body.preservePlus === true ? 1 : 0, whitelistMode === 'off' ? 0 : 1, whitelistMode ?? 'default', whitelistId, body.requireSignature === true ? 1 : 0, now, now).run();
+		const row = await env.DB.prepare(`SELECT id, sourceAddress, destinationAddress, preservePlus, allowWhitelist, whitelistMode, whitelistId, requireSignature, sponsored, sponsored_level, expiresAt, createdAt, updatedAt FROM email_redirection WHERE id = ?`).bind(id).first<RedirectionRow>();
 		return json({redirection: row && serializeRedirection(row)}, 201);
 	} catch (error) {
 		if (error instanceof Error && error.message.includes('UNIQUE')) return json({error: 'That Onion Email address is already in use.'}, 409);
@@ -258,11 +262,16 @@ async function createRedirection(request: Request, userId: string, env: AuthEnv)
 }
 
 async function updateRedirection(request: Request, userId: string, id: string, env: AuthEnv): Promise<Response> {
-	const body = await request.json<{sourceAddress?: unknown; destinationAddress?: unknown; preservePlus?: unknown; allowWhitelist?: unknown; whitelistMode?: unknown; requireSignature?: unknown}>();
+	const body = await request.json<{sourceAddress?: unknown; destinationAddress?: unknown; preservePlus?: unknown; allowWhitelist?: unknown; whitelistMode?: unknown; whitelistId?: unknown; requireSignature?: unknown}>();
 	if (body.allowWhitelist !== undefined && typeof body.allowWhitelist !== 'boolean') return json({error: 'Whitelist preference must be a boolean.'}, 400);
 	if (body.requireSignature !== undefined && typeof body.requireSignature !== 'boolean') return json({error: 'Signature preference must be a boolean.'}, 400);
 	if (body.whitelistMode !== undefined && (typeof body.whitelistMode !== 'string' || !['default', 'off', 'custom'].includes(body.whitelistMode))) return json({error: 'Choose default, off, or custom whitelist.'}, 400);
 	const whitelistMode = body.whitelistMode as string | undefined ?? (body.allowWhitelist === undefined ? undefined : body.allowWhitelist ? 'default' : 'off');
+	const current = await env.DB.prepare('SELECT whitelistMode, whitelistId FROM email_redirection WHERE id = ? AND userId = ?').bind(id, userId).first<{whitelistMode:string;whitelistId:string|null}>();
+	if (!current) return json({error: 'Redirection not found.'}, 404);
+	const nextMode = whitelistMode ?? current.whitelistMode;
+	const whitelistId = nextMode === 'custom' ? body.whitelistId ?? current.whitelistId : null;
+	if (nextMode === 'custom' && (typeof whitelistId !== 'string' || !(await env.DB.prepare('SELECT id FROM sender_whitelist WHERE id = ? AND userId = ?').bind(whitelistId, userId).first()))) return json({error: 'Select one of your sender whitelists.'}, 400);
 	const sourceAddress = normalizeAddress(body.sourceAddress);
 	const destinationAddress = normalizeAddress(body.destinationAddress);
 	const sourceError = validateSourceAddress(sourceAddress);
@@ -270,9 +279,9 @@ async function updateRedirection(request: Request, userId: string, id: string, e
 	if (!destinationAddress) return json({error: 'Use a plain destination email address without + addressing.'}, 400);
 	if (sourceAddress === destinationAddress) return json({error: 'Source and destination addresses must be different.'}, 400);
 	try {
-		const result = await env.DB.prepare(`UPDATE email_redirection SET sourceAddress = ?, destinationAddress = ?, preservePlus = ?, allowWhitelist = COALESCE(?, allowWhitelist, 1), whitelistMode = COALESCE(?, whitelistMode), requireSignature = COALESCE(?, requireSignature), updatedAt = ? WHERE id = ? AND userId = ?`).bind(sourceAddress, destinationAddress, body.preservePlus === true ? 1 : 0, whitelistMode === undefined ? null : whitelistMode === 'off' ? 0 : 1, whitelistMode ?? null, body.requireSignature === undefined ? null : body.requireSignature ? 1 : 0, Math.floor(Date.now() / 1000), id, userId).run();
+		const result = await env.DB.prepare(`UPDATE email_redirection SET sourceAddress = ?, destinationAddress = ?, preservePlus = ?, allowWhitelist = COALESCE(?, allowWhitelist, 1), whitelistMode = COALESCE(?, whitelistMode), whitelistId = ?, requireSignature = COALESCE(?, requireSignature), updatedAt = ? WHERE id = ? AND userId = ?`).bind(sourceAddress, destinationAddress, body.preservePlus === true ? 1 : 0, whitelistMode === undefined ? null : whitelistMode === 'off' ? 0 : 1, whitelistMode ?? null, whitelistId, body.requireSignature === undefined ? null : body.requireSignature ? 1 : 0, Math.floor(Date.now() / 1000), id, userId).run();
 		if (result.meta.changes !== 1) return json({error: 'Redirection not found.'}, 404);
-		const row = await env.DB.prepare(`SELECT id, sourceAddress, destinationAddress, preservePlus, allowWhitelist, whitelistMode, requireSignature, sponsored, sponsored_level, expiresAt, createdAt, updatedAt FROM email_redirection WHERE id = ?`).bind(id).first<RedirectionRow>();
+		const row = await env.DB.prepare(`SELECT id, sourceAddress, destinationAddress, preservePlus, allowWhitelist, whitelistMode, whitelistId, requireSignature, sponsored, sponsored_level, expiresAt, createdAt, updatedAt FROM email_redirection WHERE id = ?`).bind(id).first<RedirectionRow>();
 		return json({redirection: row && serializeRedirection(row)});
 	} catch (error) {
 		if (error instanceof Error && error.message.includes('UNIQUE')) return json({error: 'That Onion Email address is already in use.'}, 409);
@@ -659,48 +668,86 @@ function validWhitelistEmail(value: string): boolean {
 	return value.length <= 254 && local.length <= 64 && !local.startsWith('.') && !local.endsWith('.') && !local.includes('..') && EMAIL_PATTERN.test(value);
 }
 
-async function listWhitelist(userId: string, env: AuthEnv): Promise<Response> {
-	const result = await env.DB.prepare('SELECT id, kind, value, sampleAddress FROM user_whitelist WHERE userId = ? ORDER BY createdAt, id').bind(userId).all();
+async function listWhitelists(userId: string, env: AuthEnv): Promise<Response> {
+	const result = await env.DB.prepare('SELECT id, name FROM sender_whitelist WHERE userId = ? ORDER BY name, id').bind(userId).all();
+	return json({lists: result.results});
+}
+
+async function createWhitelist(request: Request, userId: string, env: AuthEnv): Promise<Response> {
+	const body = await request.json<{name?: unknown}>();
+	const name = typeof body.name === 'string' ? body.name.trim() : '';
+	if (!name || name.length > 60 || /[\x00-\x1f\x7f]/.test(name)) return json({error: 'Enter a whitelist name of up to 60 characters.'}, 400);
+	const list = {id: crypto.randomUUID(), name};
+	try {
+		await env.DB.prepare('INSERT INTO sender_whitelist (id, userId, name, createdAt) VALUES (?, ?, ?, ?)').bind(list.id, userId, name, Math.floor(Date.now() / 1000)).run();
+		return json({list}, 201);
+	} catch (error) {
+		if (error instanceof Error && error.message.includes('WHITELIST_LIST_LIMIT')) return json({error: 'You can create up to 10 whitelists.'}, 409);
+		if (error instanceof Error && error.message.includes('UNIQUE')) return json({error: 'You already have a whitelist with this name.'}, 409);
+		throw error;
+	}
+}
+
+async function updateWhitelist(request: Request, userId: string, listId: string, env: AuthEnv): Promise<Response> {
+	const body = await request.json<{name?: unknown}>();
+	const name = typeof body.name === 'string' ? body.name.trim() : '';
+	if (!name || name.length > 60 || /[\x00-\x1f\x7f]/.test(name)) return json({error: 'Enter a whitelist name of up to 60 characters.'}, 400);
+	try {
+		const result = await env.DB.prepare('UPDATE sender_whitelist SET name = ? WHERE id = ? AND userId = ?').bind(name, listId, userId).run();
+		return result.meta.changes === 1 ? json({list: {id: listId, name}}) : json({error: 'Whitelist not found.'}, 404);
+	} catch (error) {
+		if (error instanceof Error && error.message.includes('UNIQUE')) return json({error: 'You already have a whitelist with this name.'}, 409);
+		throw error;
+	}
+}
+
+async function deleteWhitelist(userId: string, listId: string, env: AuthEnv): Promise<Response> {
+	const used = await env.DB.prepare("SELECT id FROM email_redirection WHERE userId = ? AND whitelistMode = 'custom' AND whitelistId = ? LIMIT 1").bind(userId, listId).first();
+	if (used) return json({error: 'Choose another whitelist for the aliases using this list before deleting it.'}, 409);
+	try {
+		const result = await env.DB.prepare('DELETE FROM sender_whitelist WHERE id = ? AND userId = ?').bind(listId, userId).run();
+		return result.meta.changes === 1 ? new Response(null, {status: 204}) : json({error: 'Whitelist not found.'}, 404);
+	} catch (error) {
+		if (error instanceof Error && error.message.includes('FOREIGN KEY')) return json({error: 'Choose another whitelist for the aliases using this list before deleting it.'}, 409);
+		throw error;
+	}
+}
+
+async function listWhitelistEntries(userId: string, listId: string, env: AuthEnv): Promise<Response> {
+	const list = await env.DB.prepare('SELECT id FROM sender_whitelist WHERE id = ? AND userId = ?').bind(listId, userId).first();
+	if (!list) return json({error: 'Whitelist not found.'}, 404);
+	const result = await env.DB.prepare('SELECT id, kind, value FROM sender_whitelist_entry WHERE listId = ? AND userId = ? ORDER BY createdAt, id').bind(listId, userId).all();
 	return json({entries: result.results});
 }
 
-async function addWhitelist(request: Request, userId: string, env: AuthEnv): Promise<Response> {
-	const body = await request.json<{kind?: unknown; value?: unknown; sampleAddress?: unknown}>();
+async function addWhitelistEntry(request: Request, userId: string, listId: string, env: AuthEnv): Promise<Response> {
+	const body = await request.json<{kind?: unknown; value?: unknown}>();
 	if (typeof body.kind !== 'string' || !['email', 'regex'].includes(body.kind) || typeof body.value !== 'string') return json({error: 'Choose an email address or regex pattern.'}, 400);
+	if (!(await env.DB.prepare('SELECT id FROM sender_whitelist WHERE id = ? AND userId = ?').bind(listId, userId).first())) return json({error: 'Whitelist not found.'}, 404);
 	let value = body.value.trim();
-	let sampleAddress: string | null = null;
 	if (!value || value.length > 512) return json({error: 'Whitelist entries must be between 1 and 512 characters.'}, 400);
 	if (body.kind === 'email') {
 		value = value.toLowerCase();
 		if (!validWhitelistEmail(value)) return json({error: 'Enter a valid email address.'}, 400);
 	} else {
-		// Store pattern sources, accepting optional /pattern/ or /pattern/i notation.
-		if (value.startsWith('/')) {
-			const match = value.match(/^\/(.*)\/i?$/);
-			if (!match) return json({error: 'Use a regex pattern without flags, or /pattern/i.'}, 400);
-			value = match[1];
-		}
-		sampleAddress = typeof body.sampleAddress === 'string' ? body.sampleAddress.trim().toLowerCase() : '';
-		if (!value.includes('@') || !validWhitelistEmail(sampleAddress)) return json({error: 'Regex must contain @. Provide a valid example email address that it should match.'}, 400);
-		try {
-			if (!RE2JS.compile(value, RE2JS.CASE_INSENSITIVE).matches(sampleAddress)) return json({error: 'The regex must match the entire example email address.'}, 400);
-		} catch {
-			return json({error: 'Invalid or unsupported regex. Use RE2 syntax; backreferences and lookaround are not supported.'}, 400);
-		}
+		const validation = validateWhitelistRegex(value);
+		if (validation.error) return json({error: validation.error}, 400);
+		value = validation.value;
 	}
-	const entry = {id: crypto.randomUUID(), kind: body.kind, value, sampleAddress};
+	const entry = {id: crypto.randomUUID(), kind: body.kind, value};
 	try {
-		await env.DB.prepare('INSERT INTO user_whitelist (id, userId, kind, value, sampleAddress, createdAt) VALUES (?, ?, ?, ?, ?, ?)').bind(entry.id, userId, entry.kind, value, sampleAddress, Math.floor(Date.now() / 1000)).run();
+		await env.DB.prepare('INSERT INTO sender_whitelist_entry (id, listId, userId, kind, value, createdAt) VALUES (?, ?, ?, ?, ?, ?)').bind(entry.id, listId, userId, entry.kind, value, Math.floor(Date.now() / 1000)).run();
 		return json({entry}, 201);
 	} catch (error) {
-		if (error instanceof Error && error.message.includes('WHITELIST_LIMIT')) return json({error: 'You can add up to 100 whitelist entries. Remove one before adding another.'}, 409);
+		if (error instanceof Error && error.message.includes('WHITELIST_REGEX_LIMIT')) return json({error: 'You can add up to 10 regex patterns to each whitelist.'}, 409);
+		if (error instanceof Error && error.message.includes('WHITELIST_LIMIT')) return json({error: 'You can add up to 100 entries to each whitelist.'}, 409);
 		if (error instanceof Error && error.message.includes('UNIQUE')) return json({error: 'This whitelist entry already exists.'}, 409);
 		throw error;
 	}
 }
 
-async function deleteWhitelist(userId: string, id: string, env: AuthEnv): Promise<Response> {
-	const result = await env.DB.prepare('DELETE FROM user_whitelist WHERE id = ? AND userId = ?').bind(id, userId).run();
+async function deleteWhitelistEntry(userId: string, listId: string, id: string, env: AuthEnv): Promise<Response> {
+	const result = await env.DB.prepare('DELETE FROM sender_whitelist_entry WHERE id = ? AND listId = ? AND userId = ?').bind(id, listId, userId).run();
 	return result.meta.changes === 1 ? new Response(null, {status: 204}) : json({error: 'Whitelist entry not found.'}, 404);
 }
 
@@ -721,10 +768,16 @@ async function handleApi(request: Request, env: AuthEnv): Promise<Response> {
 	}
 	const user = await getUser(request, env);
 	if (!user) return json({error: 'Authentication required.'}, 401);
-	if (url.pathname === '/api/whitelist' && request.method === 'GET') return listWhitelist(user.id, env);
-	if (url.pathname === '/api/whitelist' && request.method === 'POST') return addWhitelist(request, user.id, env);
-	const whitelistMatch = url.pathname.match(/^\/api\/whitelist\/([^/]+)$/);
+	if (url.pathname === '/api/whitelists' && request.method === 'GET') return listWhitelists(user.id, env);
+	if (url.pathname === '/api/whitelists' && request.method === 'POST') return createWhitelist(request, user.id, env);
+	const whitelistMatch = url.pathname.match(/^\/api\/whitelists\/([^/]+)$/);
+	if (whitelistMatch && request.method === 'PUT') return updateWhitelist(request, user.id, whitelistMatch[1], env);
 	if (whitelistMatch && request.method === 'DELETE') return deleteWhitelist(user.id, whitelistMatch[1], env);
+	const entryListMatch = url.pathname.match(/^\/api\/whitelists\/([^/]+)\/entries$/);
+	if (entryListMatch && request.method === 'GET') return listWhitelistEntries(user.id, entryListMatch[1], env);
+	if (entryListMatch && request.method === 'POST') return addWhitelistEntry(request, user.id, entryListMatch[1], env);
+	const entryMatch = url.pathname.match(/^\/api\/whitelists\/([^/]+)\/entries\/([^/]+)$/);
+	if (entryMatch && request.method === 'DELETE') return deleteWhitelistEntry(user.id, entryMatch[1], entryMatch[2], env);
 	await env.DB.prepare(`UPDATE email_redirection SET userId = ?, updatedAt = unixepoch() WHERE userId = 'legacy-import' AND destinationAddress = ?`).bind(user.id, user.email).run();
 	if (url.pathname === '/api/redirections' && request.method === 'GET') return listRedirections(user.id, env);
 	if (url.pathname === '/api/redirections' && request.method === 'POST') return createRedirection(request, user.id, env);
