@@ -62,7 +62,7 @@ test('custom list adds a regex without an example and removes the entry', async 
 	const input = rendered.find(node => node.type === 'input' && node.props.placeholder?.includes('noreply'));
 	input.props.onChange({target: {value: String.raw`codes\+[0-9]+@example\.com`}});
 	rendered = nodes(ui.render('CustomWhitelist'));
-	rendered.filter(node => node.type === 'form')[2].props.onSubmit({preventDefault() {}});
+		rendered.filter(node => node.type === 'form')[1].props.onSubmit({preventDefault() {}});
 	await settle();
 	assert.deepEqual(JSON.parse(requests[2].init.body), {kind: 'regex', value: String.raw`codes\+[0-9]+@example\.com`});
 	rendered = nodes(ui.render('CustomWhitelist'));
@@ -84,7 +84,7 @@ test('invalid and overly complex regex patterns cannot be added', async () => {
 		rendered = nodes(ui.render('CustomWhitelist'));
 		rendered.find(node => node.type === 'input' && node.props.placeholder?.includes('noreply')).props.onChange({target: {value: pattern}});
 		rendered = nodes(ui.render('CustomWhitelist'));
-		assert.equal(rendered.filter(node => node.type === 'button' && node.props.type === 'submit')[2].props.disabled, true);
+			assert.equal(rendered.filter(node => node.type === 'button' && node.props.type === 'submit')[1].props.disabled, true);
 		assert.equal(rendered.find(node => node.type === 'input' && node.props.placeholder?.includes('noreply')).props['aria-invalid'], true);
 		assert.ok(rendered.find(node => node?.type === 'small' && node.props?.id === 'whitelist-regex-error'));
 	}
@@ -95,7 +95,7 @@ test('custom list disables adding at 100 entries but allows removal', async () =
 	const ui = harness(async url => url === '/api/whitelists' ? Response.json({lists:[{id:'main-list',name:'Main'}]}) : Response.json({entries: Array.from({length: 100}, (_, i) => ({id: String(i), kind: 'email', value: `codes${i}@example.com`}))}));
 	ui.render('CustomWhitelist'); await settle(); await settle();
 	const rendered = nodes(ui.render('CustomWhitelist'));
-	assert.equal(rendered.filter(node => node.type === 'button' && node.props.type === 'submit')[2].props.disabled, true);
+		assert.equal(rendered.filter(node => node.type === 'button' && node.props.type === 'submit')[1].props.disabled, true);
 	assert.equal(rendered.find(node => node.type === 'button' && node.props['aria-label']?.startsWith('Remove ')).props.disabled, false);
 });
 
@@ -105,8 +105,8 @@ test('a list with 10 regex entries still accepts email entries', async () => {
 	let rendered=nodes(ui.render('CustomWhitelist'));
 	rendered.find(node=>node.type==='select'&&node.props.value==='email').props.onChange({target:{value:'regex'}});
 	rendered=nodes(ui.render('CustomWhitelist'));
-	assert.equal(rendered.filter(node=>node.type==='button'&&node.props.type==='submit')[2].props.disabled,true);
+	assert.equal(rendered.filter(node=>node.type==='button'&&node.props.type==='submit')[1].props.disabled,true);
 	rendered.find(node=>node.type==='select'&&node.props.value==='regex').props.onChange({target:{value:'email'}});
 	rendered=nodes(ui.render('CustomWhitelist'));
-	assert.equal(rendered.filter(node=>node.type==='button'&&node.props.type==='submit')[2].props.disabled,false);
+	assert.equal(rendered.filter(node=>node.type==='button'&&node.props.type==='submit')[1].props.disabled,false);
 });

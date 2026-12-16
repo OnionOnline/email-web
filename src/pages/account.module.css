@@ -45,8 +45,13 @@
 .listForm label,.listToolbar label { display:grid; gap:.35rem; min-width:min(100%,14rem); font-size:.8rem; font-weight:700; }
 .listForm input,.listToolbar input,.listToolbar select { min-height:2.8rem; padding:.6rem .7rem; border:1px solid #b7c7bc; border-radius:.45rem; background:#fff; color:#17211b; font:inherit; }
 .listForm small { color:#657169; }
-.listToolbar { display:flex; align-items:end; gap:.75rem; flex-wrap:wrap; margin:.5rem 0 1.2rem; }
-.listToolbar form { display:flex; align-items:end; gap:.5rem; flex-wrap:wrap; }
+.listCount { align-self:center; color:#657169; font-size:.8rem; }
+.listToolbar { display:flex; align-items:end; justify-content:space-between; gap:1rem; flex-wrap:wrap; margin:1.2rem 0 .75rem; }
+.listToolbar>label { flex:1; max-width:24rem; }
+.listActions { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; }
+.renameForm { display:flex; align-items:end; gap:.6rem; flex-wrap:wrap; padding:.9rem; border:1px solid #d8e0d9; border-radius:.6rem; background:#f7faf6; }
+.renameForm label { display:grid; gap:.35rem; min-width:min(100%,14rem); font-size:.8rem; font-weight:700; }
+.renameForm input { min-height:2.8rem; padding:.6rem .7rem; border:1px solid #b7c7bc; border-radius:.45rem; background:#fff; color:#17211b; font:inherit; }
 .listToolbar select { cursor:context-menu; }
 .listToolbar .danger { display:inline-flex; align-items:center; gap:.4rem; min-height:2.8rem; padding:.6rem .7rem; border:1px solid #d6aaa6; border-radius:.45rem; background:transparent; color:#b42318; font:inherit; font-weight:700; cursor:pointer; }
 .tableCard { max-width:100%; margin-top:1.5rem; overflow:hidden; border:1px solid #d8e0d9; border-radius:.7rem; background:#fff; }
@@ -76,6 +81,9 @@
 [data-theme='dark'] .listForm { border-color:#405346; }
 [data-theme='dark'] .listForm input,[data-theme='dark'] .listToolbar input,[data-theme='dark'] .listToolbar select { border-color:#405346; background:#18251e; color:#eef4ef; }
 [data-theme='dark'] .listForm small { color:#b1c0b5; }
+[data-theme='dark'] .listCount { color:#b1c0b5; }
+[data-theme='dark'] .renameForm { border-color:#405346; background:#1b2a20; }
+[data-theme='dark'] .renameForm input { border-color:#405346; background:#18251e; color:#eef4ef; }
 [data-theme='dark'] .listToolbar .danger { border-color:#914d47; color:#ff9892; }
 [data-theme='dark'] .orderCard { border-color:#405346; background:#132018; }
 [data-theme='dark'] .orderCard>p { color:#b1c0b5; }

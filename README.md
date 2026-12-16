@@ -32,7 +32,7 @@ Connect uses a wallet QR code or `connect://` link, then redeems the approved re
 
 All built-in Connect chains except Monero are enabled. The library's Monero verifier requires a Node WASM loader that cannot run in this worker runtime.
 
-Connect does not link identities by email. Wallet users' expiry reminders go to each alias's destination address, since their authentication identity has no deliverable email address.
+Account notification addresses are separate from sign-in identities and alias destinations. The portal asks for one after registration and lets users change or remove it in settings. Payment and deletion reminders go only to this chosen address.
 
 To run the local authentication integration tests, apply local migrations and start `wrangler dev` on port 8787 with `BETTER_AUTH_URL=https://onion.email`, a test Better Auth secret. Run `node --test test/connect-auth.test.mjs`. Tests create wallet users in local D1 and cover signed approval, session creation, repeat login, replay rejection, cancellation.
 

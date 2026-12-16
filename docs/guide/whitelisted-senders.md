@@ -14,11 +14,11 @@ In your [account](/account), create a redirection or click **Edit** beside an ex
 | --- | --- |
 | **Default whitelist (default)** | Use the portal's built-in senders, including the examples below, plus any operator-configured defaults. |
 | **Off** | Disable whitelisting for this alias. Every sender must pass the configured encryption check, and the signature check if this alias requires it. |
-| **Custom** | Use only your personal whitelist, shared across your aliases set to Custom. Portal defaults are not included. |
+| **Custom** | Select one of your named sender lists for this alias. Other aliases may use the same list or a different one. Portal defaults are not included. |
 
 New aliases default to **Default whitelist**. Existing disabled preferences stay **Off**. The mode also applies to each alias's `+` address variations. Your alias must still be active to receive messages.
 
-You can disable the built-in list for an alias with **Off**, or replace it with your own senders by choosing **Custom**. Custom mode uses your list instead of the built-in one.
+You can disable the built-in list for an alias with **Off**, or replace it with your own senders by choosing **Custom** and selecting a list.
 
 A matching sender is forwarded before the encryption or alias signature check, after Core ID address validation. Matching uses the SMTP envelope sender, not the display name or visible From header. The exception applies to all messages matching that sender; the worker does not inspect the content to distinguish verification codes from other messages. Allowing a sender does not encrypt its message. The alias must still exist and be active, and forwarding can still fail.
 
@@ -30,7 +30,7 @@ On the [Custom whitelist page](/account/whitelist), create or select a named lis
 2. Enter an address, such as `codes@example.com`, or an email pattern.
 3. Click **Add whitelist entry**. Use **Remove** beside an entry to delete it.
 
-You can create up to **10 lists per account**. Each list holds up to **100 entries**, including up to **10 regex patterns**. Select a list for each alias using Custom mode. Changes to a list apply to every alias selecting it. An empty list grants no exceptions. Switching an alias to Default or Off does not delete its lists or entries. A list in use by an alias cannot be deleted until you switch that alias to another list or mode.
+You can create up to **10 lists per account**. Names must contain only lowercase letters, `_`, or `-`, with a maximum of **16 characters** and no spaces. Each list holds up to **100 entries**, including up to **10 regex patterns**. Email entries are limited to **254 characters**. Select a list for each alias using Custom mode. Changes to a list apply to every alias selecting it. An empty list grants no exceptions. Switching an alias to Default or Off does not delete its lists or entries. Deleting a list permanently removes all its entries; you must switch aliases using it to another list or mode first.
 
 Custom regex patterns must contain `@`, use supported RE2 syntax, and match the entire envelope sender. Matching ignores letter case. Patterns may be entered directly or as `/pattern/` or `/pattern/i`. Other flags, lookaround, and backreferences are not supported. Entries are limited to 512 characters; plain email addresses are limited to 254. See the [accepted regex rules](./whitelist-regex.md), or open [regex101 in Golang mode](https://regex101.com/?flavor=golang) to develop a pattern.
 

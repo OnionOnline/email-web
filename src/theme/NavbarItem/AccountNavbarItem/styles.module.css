@@ -69,7 +69,7 @@
 .coreIdRow code { min-width: 0; flex: 1; overflow: hidden; background: transparent; color: var(--account-menu-text); font-size: .74rem; text-overflow: ellipsis; white-space: nowrap; }
 .dropdown .copyButton { display:grid; width:2rem; height:2rem; flex:none; place-items:center; margin:0; padding:0; border:1px solid var(--account-menu-border); color:var(--account-menu-text); }
 .copyError { display: block; margin-top: .35rem; color: var(--ifm-color-danger); font-size: .7rem; }
-.placeholder { width: 6rem; height: 2.4rem; }
+.placeholder { display:inline-block; width:6rem; height:2.4rem; border-radius:.55rem; background:var(--ifm-color-emphasis-100); vertical-align:middle; }
 [data-theme='dark'] .menu {
 	--account-menu-bg: #17251c;
 	--account-menu-border: #405346;
