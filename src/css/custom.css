@@ -29,11 +29,6 @@
   --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
 }
 
-.footer__logo {
-  max-width: 92px;
-  opacity: 0.8;
-}
-
 .navbar__link.navbar-sign-in-button {
 	display: inline-flex;
 	align-items: center;

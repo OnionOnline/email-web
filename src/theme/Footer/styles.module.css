@@ -1,0 +1,18 @@
+.footer { position:relative; padding:clamp(3rem,5vw,5rem) 0 1.4rem; border-top:3px solid #d93732; background:radial-gradient(circle at 8% 0%,rgba(217,55,50,.09),transparent 25rem),#101b15; color:#eef4ef; }
+.content { display:grid; grid-template-columns:minmax(13rem,1.55fr) repeat(4,minmax(8rem,1fr)); gap:clamp(1.5rem,3vw,3rem); padding-bottom:clamp(2.5rem,4vw,4rem); }
+.brand { max-width:18rem; }
+.brandLink { display:inline-flex; align-items:center; gap:.7rem; color:#fff; font-size:1.28rem; font-weight:800; letter-spacing:-.03em; text-decoration:none; }
+.brandLink:hover { color:#fff; text-decoration:none; }
+.brandLink svg { width:2.7rem; height:2.7rem; flex:none; }
+.brand p { margin:1.25rem 0 1.35rem; color:#b5c3b9; font-size:.88rem; line-height:1.65; }
+.brandNote { display:inline-flex; padding:.35rem .65rem; border:1px solid #46594b; border-radius:99px; color:#d5e5d9; font-size:.67rem; font-weight:800; letter-spacing:.12em; text-transform:uppercase; }
+.group h2 { margin:.25rem 0 1.15rem; color:#fff; font-size:.82rem; font-weight:800; letter-spacing:.05em; }
+.group ul { display:grid; gap:.75rem; margin:0; padding:0; list-style:none; }
+.group li { margin:0; line-height:1.4; }
+.group a { display:inline-flex; align-items:center; gap:.2rem; color:#bac9be; font-size:.84rem; text-decoration:none; }
+.group a:hover,.group a:focus-visible { color:#fff; text-decoration:underline; text-decoration-color:#ec6560; text-underline-offset:.2rem; }
+.group svg { flex:none; }
+.bottom { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding-top:1.3rem; border-top:1px solid #34463a; color:#9eafa2; font-size:.76rem; }
+@media(max-width:1100px){.content{grid-template-columns:repeat(4,minmax(0,1fr))}.brand{grid-column:1/-1;max-width:29rem}}
+@media(max-width:700px){.content{grid-template-columns:repeat(2,minmax(0,1fr));gap:2rem}.brand{grid-column:1/-1}.bottom{align-items:flex-start;flex-direction:column}}
+@media(max-width:420px){.content{gap:1.75rem 1rem}.group h2{font-size:.77rem}.group a{font-size:.8rem}}
