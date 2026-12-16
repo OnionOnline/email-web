@@ -12,6 +12,7 @@
     "serve": "docusaurus serve",
     "dev:worker": "npm run build && wrangler dev --env dev",
     "deploy:worker": "npm run build && wrangler deploy",
+    "deploy:worker:dev": "npm run build && wrangler deploy --env dev",
     "db:migrate:local": "wrangler d1 migrations apply onion-email-dev --env dev --local",
     "db:migrate:dev": "wrangler d1 migrations apply onion-email-dev --env dev --remote",
     "db:migrate:remote": "wrangler d1 migrations apply onion-email-prod --remote",

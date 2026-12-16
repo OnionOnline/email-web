@@ -1,6 +1,6 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
-	"name": "onion-email-web",
+	"name": "onionemail-web",
 	"main": "./worker/index.ts",
 	"compatibility_date":  "2026-12-09",
 	"compatibility_flags": ["nodejs_compat"],
@@ -25,6 +25,7 @@
 		"crons": ["0 * * * *"]
 	},
 	"vars": {
+		"BETTER_AUTH_URL": "https://onion.email",
 		"STRIPE_ENABLED": "false",
 		"COREPAY_ENABLED": "true",
 		"COREPORT_ENABLED": "true",
@@ -57,6 +58,7 @@
 				"allowed_sender_addresses": ["notifications@onion.email"]
 			}],
 			"vars": {
+				"BETTER_AUTH_URL": "https://onionemail-web-dev.kvdata.workers.dev",
 				"STRIPE_ENABLED": "false",
 				"COREPAY_ENABLED": "true",
 				"COREPORT_ENABLED": "true",

@@ -29,7 +29,7 @@ const request = (body) => new Request('https://onion.email/api/redirections', {m
 test('reserved sample, pronoun, and service addresses cannot be created or assigned by edit', async () => {
 	const {db, env} = setup();
 	try {
-		for (const localPart of ['extension', 'alice', 'bob', 'example', 'null', 'dev', 'you', 'your', 'yours', 'me', 'my', 'mine', 'we', 'us', 'our', 'ours', 'they', 'them', 'their', 'theirs', 'he', 'him', 'his', 'she', 'her', 'hers', 'it', 'its', 'i', 'anyone', 'everyone', 'someone', 'nobody', 'name', 'username']) {
+		for (const localPart of ['extension', 'alice', 'bob', 'example', 'null', 'dev', 'notifications', 'Notifications', 'you', 'your', 'yours', 'me', 'my', 'mine', 'we', 'us', 'our', 'ours', 'they', 'them', 'their', 'theirs', 'he', 'him', 'his', 'she', 'her', 'hers', 'it', 'its', 'i', 'anyone', 'everyone', 'someone', 'nobody', 'name', 'username']) {
 			const sourceAddress = `${localPart}@onion.email`;
 			const created = await context.createRedirection(request({sourceAddress}), 'owner', env);
 			assert.equal(created.status, 400, sourceAddress);
@@ -45,7 +45,7 @@ test('reserved sample, pronoun, and service addresses cannot be created or assig
 test('existing reserved aliases cannot start a payment order', async () => {
 	const {db, env} = setup();
 	try {
-		db.exec("INSERT INTO email_redirection (id, userId, sourceAddress, destinationAddress, createdAt, updatedAt) VALUES ('reserved', 'owner', 'you@onion.email', 'private@example.com', 0, 0)");
+		db.exec("INSERT INTO email_redirection (id, userId, sourceAddress, destinationAddress, createdAt, updatedAt) VALUES ('reserved', 'owner', 'notifications@onion.email', 'private@example.com', 0, 0)");
 		const orderRequest = () => new Request('https://onion.email/account', {method: 'POST', body: JSON.stringify({months: 1})});
 		for (const response of [
 			await context.createSubscriptionCheckout(orderRequest(), {id: 'owner', email: 'owner@example.com'}, 'reserved', env),

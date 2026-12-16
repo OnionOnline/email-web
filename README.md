@@ -28,7 +28,7 @@ npm run dev:worker
 ```
 
 
-Connect uses a wallet QR code or `connect://` link, then redeems the approved request into a Better Auth session. The initial D1 schema includes Connect tables and allows a missing legacy `issuer` on Better Auth accounts. Connect requires `BETTER_AUTH_URL` to match the public HTTPS origin (no localhost, IP addresses, or explicit ports); use a public HTTPS development domain to test with a wallet.
+Connect uses a wallet QR code or `connect://` link, then redeems the approved request into a Better Auth session. The initial D1 schema includes Connect tables and allows a missing legacy `issuer` on Better Auth accounts. Connect uses the public HTTPS request origin (no localhost, IP addresses, or explicit ports); use a public HTTPS development domain to test with a wallet. Local integration tests can override their localhost origin with `BETTER_AUTH_URL`.
 
 All built-in Connect chains except Monero are enabled. The library's Monero verifier requires a Node WASM loader that cannot run in this worker runtime.
 
@@ -46,10 +46,10 @@ This command generates static content into the `build` directory and can be serv
 
 ### Deployment
 
-1. Use `onion-email-prod` for production and `onion-email-dev` for development and Worker Previews. Their IDs are configured in `wrangler.jsonc`; `env.dev` controls `--env dev`, while `previews` controls branch Previews.
-2. Generate `BETTER_AUTH_SECRET` with `openssl rand -base64 32`. Store it as a Worker runtime secret in Production and, with a different value, in Previews Base. Keep each value stable after accounts or sessions are created. Configure CorePay and CorePort using [Payment methods](docs/guide/payment-methods.md). Stripe and Gate Pay remain disabled.
+1. Use `onion-email-prod` for production and `onion-email-dev` for development and Worker Previews. Their IDs are configured in `wrangler.jsonc`; `env.dev` controls `--env dev`, while `previews` controls branch Previews. The production Worker is `onionemail-web` (currently also reachable at `onionemail-web.kvdata.workers.dev`); the development Worker deployed with `npm run deploy:worker:dev` is `onionemail-web-dev`. The `workers.dev` hostname of the production Worker does not select the development database. No `DEV` runtime flag is needed because Wrangler binds `DB` when each Worker or Preview is deployed. Passkeys belong to the hostname where they were created, so development and production need separate passkeys.
+2. Generate `BETTER_AUTH_SECRET` with `openssl rand -base64 32`. Store separate values as Worker runtime secrets for Production, the `dev` Worker, and Previews Base. Keep each value stable after accounts or sessions are created. `BETTER_AUTH_URL` is set in `wrangler.jsonc` for production (`https://onion.email`) and the dedicated dev Worker (`https://onionemail-web-dev.kvdata.workers.dev`). Branch Previews leave it unset because their hostnames vary. WebAuthn uses the current request origin when it differs from the configured URL, so the production Worker's `workers.dev` URL remains testable before the custom domain is attached. Configure CorePay and CorePort using [Payment methods](docs/guide/payment-methods.md). Stripe and Gate Pay remain disabled.
 3. If Stripe is enabled later, configure `https://onion.email/api/payments/stripe/webhook` for `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, and `customer.subscription.deleted`. Enable the Stripe customer portal.
-4. Run `npm run db:migrate:remote` for production and `npm run db:migrate:dev` for development, then `npm run deploy:worker` when ready. The inbound `email-worker` binds to both databases: only `dev@onion.email` uses development; all other recipients use production. `migrations/0001_portal_initial.sql` is a fresh-install schema; do not apply it to an existing portal database.
+4. Run `npm run db:migrate:dev` and `npm run deploy:worker:dev` for development, or `npm run db:migrate:remote` and `npm run deploy:worker` for production. The inbound `email-worker` binds to both databases: only `dev@onion.email` uses development; all other recipients use production. `migrations/0001_portal_initial.sql` is a fresh-install schema; do not apply it to an existing portal database.
 
 The initial schema includes the CorePass login tables. The asset routing also sends `/webauthn/data` and `/webauthn/restore/*` to the Worker. The CorePass app must reach those paths on the same HTTPS origin used for passkey registration.
 The CorePass Android, iOS, and Flutter enrichment checks in `new-corepass` also need a release that recognizes `onion.email` and sends only the signed Core ID for this relying party. Older app builds only recognize `web-portal` relying-party IDs and cannot finish this registration flow.
@@ -86,7 +86,7 @@ Patterns use RE2JS for full-address, case-insensitive matching. The API validate
 
 ### Alias restrictions and expiry notifications
 
-Operational aliases such as `admin`, `user`, `noreply`, `postmaster`, and `security`, placeholder names such as `name` and `username`, and personal pronouns such as `you`, `me`, and `their` are reserved. They cannot be created, assigned through an edit, or used to start a new payment order, including when a reserved alias already exists in D1. `info@onion.email` is explicitly allowed as an exception.
+Operational aliases such as `admin`, `user`, `noreply`, `postmaster`, `security`, and `notifications@onion.email`, placeholder names such as `name` and `username`, and personal pronouns such as `you`, `me`, and `their` are reserved. They cannot be created, assigned through an edit, or used to start a new payment order, including when a reserved alias already exists in D1. `info@onion.email` is explicitly allowed as an exception.
 
 The portal worker runs the hourly expiry-notification job and sends notices through the email service. The separate `email-worker` project is limited to inbound email validation and forwarding.
 

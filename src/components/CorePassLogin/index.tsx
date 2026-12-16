@@ -6,6 +6,8 @@ import styles from '../../pages/login.module.css';
 export type CorePassMode = 'login' | 'register' | 'waiting' | 'restore' | 'restore-wait' | 'restore-ready';
 type RestoreChallenge = {restoreId: string; expiresAt: number; signaturePath: string; uri: string};
 class RestoreRequestError extends Error {}
+class PasskeyRequestError extends Error {}
+const PASSKEY_CONNECTION_HELP = 'The passkey request did not finish. If you are pairing an Android phone, turn on Bluetooth on both devices, keep the phone nearby and unlocked, then scan a fresh QR code with its camera.';
 const PASSKEY_GUIDES = [
 	{label: 'Android', preview: '/img/passkey-guides/android-preview.png', animation: '/img/passkey-guides/android.gif'},
 	{label: 'iOS', preview: '/img/passkey-guides/ios-preview.png', animation: '/img/passkey-guides/ios.gif'},
@@ -32,14 +34,20 @@ async function postRestore<T>(path: string, body: object): Promise<T> {
 
 function errorMessage(error: unknown, fallback: string): string {
 	if (error instanceof Error) {
-		if (error instanceof RestoreRequestError) return error.message;
-		if (error.name === 'NotAllowedError' || error.name === 'AbortError' || /cancelled|canceled|not allowed|aborted/i.test(error.message)) return 'The passkey prompt was closed. Try again when you’re ready.';
+		if (error instanceof RestoreRequestError || error instanceof PasskeyRequestError) return error.message;
+		if (error.name === 'NotAllowedError' || /devices? (?:couldn.t|could not|can.t|cannot) connect|bluetooth/i.test(error.message)) return PASSKEY_CONNECTION_HELP;
+		if (error.name === 'AbortError' || /cancelled|canceled|aborted/i.test(error.message)) return 'The passkey prompt was closed. Try again when you’re ready.';
 		if (error.name === 'NotSupportedError') return 'This browser cannot use passkeys. Try a supported browser.';
 		if (error.name === 'InvalidStateError') return 'This passkey is already registered. Try signing in or choose another passkey.';
 		if (error.name === 'TypeError' || /network|failed to fetch|offline/i.test(error.message)) return 'Check your connection and try again.';
 		if (/too many|rate limit/i.test(error.message)) return 'Too many attempts. Please wait a minute and try again.';
 	}
 	return fallback;
+}
+
+function passkeyResultError(error: {code?: string; message?: string}, fallback: string): Error {
+	if (error.code === 'AUTH_CANCELLED' || error.code === 'ERROR_CEREMONY_ABORTED' || error.code === 'ERROR_AUTHENTICATOR_GENERAL_ERROR') return new PasskeyRequestError(PASSKEY_CONNECTION_HELP);
+	return new Error(error.message || fallback);
 }
 
 export default function CorePassLogin({disabled, pendingRegistration, mode, setMode, onBusyChange}: {disabled: boolean; pendingRegistration: boolean; mode: CorePassMode; setMode: (mode: CorePassMode) => void; onBusyChange: (busy: boolean) => void}): React.JSX.Element {
@@ -121,7 +129,7 @@ export default function CorePassLogin({disabled, pendingRegistration, mode, setM
 		setError(undefined); setBusy(true);
 		try {
 			const result = await authClient.signIn.passkey();
-			if (result.error) throw new Error(result.error.message || 'CorePass sign-in failed.');
+			if (result.error) throw passkeyResultError(result.error, 'CorePass sign-in failed.');
 			window.location.assign('/account');
 		} catch (cause) {
 			setError(errorMessage(cause, 'We couldn’t sign you in with CorePass. Please try again or recover your account.'));
@@ -135,7 +143,7 @@ export default function CorePassLogin({disabled, pendingRegistration, mode, setM
 			const started = await authClient.signIn.anonymous();
 			if (started.error) throw new Error(started.error.message || 'Could not start registration.');
 			const added = await authClient.passkey.addPasskey({name: 'CorePass'});
-			if (added.error) throw new Error(added.error.message || 'Could not add a CorePass passkey.');
+			if (added.error) throw passkeyResultError(added.error, 'Could not add a CorePass passkey.');
 			setMode('waiting');
 		} catch (cause) {
 			setError(errorMessage(cause, 'We couldn’t create your account. Please try again with CorePass.'));
@@ -159,7 +167,7 @@ export default function CorePassLogin({disabled, pendingRegistration, mode, setM
 		setError(undefined); setBusy(true);
 		try {
 			const added = await authClient.passkey.addPasskey({name: 'CorePass'});
-			if (added.error) throw new Error(added.error.message || 'Could not add your replacement passkey.');
+			if (added.error) throw passkeyResultError(added.error, 'Could not add your replacement passkey.');
 			window.location.assign('/account');
 		} catch (cause) {
 			setError(errorMessage(cause, 'We couldn’t add your new passkey. Please try again.'));
@@ -202,6 +210,10 @@ export default function CorePassLogin({disabled, pendingRegistration, mode, setM
 		{mode === 'restore' && <div className={styles.corepassPanel}><p>Use the CorePass app and the Core ID linked to your account to approve the recovery request.</p><button className={styles.corepassButton} type="button" onClick={() => void beginRestore()} disabled={disabled || busy}>{busy ? 'Preparing recovery…' : 'Start recovery'}</button><button className={styles.textButton} type="button" onClick={backToLogin}>Back to sign in</button></div>}
 		{mode === 'restore-wait' && challenge && <div className={styles.corepassPanel}><h2>Approve in CorePass</h2><p>Scan this code with CorePass or open the app on this device. Approve the recovery request there.</p><QRCodeSVG value={challenge.uri} size={210} level="M" marginSize={4} title="CorePass account recovery"/><a className={styles.continueButton} href={challenge.uri}>Open CorePass</a><p role="status">Waiting for approval…</p><button className={styles.textButton} type="button" onClick={() => navigate('restore')}>Cancel</button></div>}
 		{mode === 'restore-ready' && <div className={styles.corepassPanel}><h2>Identity verified</h2><p>Create a replacement CorePass passkey to regain access to your aliases.</p><button className={styles.corepassButton} type="button" onClick={() => void finishRestore()} disabled={busy}>{busy ? 'Adding passkey…' : 'Add replacement passkey'}</button></div>}
+		{(mode === 'login' || mode === 'register' || mode === 'restore-ready') && <div className={styles.corepassHelp}>
+			<a href="https://corepass.net/" target="_blank" rel="noopener noreferrer">Get CorePass <span aria-hidden="true">↗</span></a>
+			<details><summary>Android phone not connecting?</summary><p>Using CorePass as an Android passkey provider requires Android 14 or later. Turn on Bluetooth on both your computer and phone. Keep the phone nearby and unlocked, scan a fresh passkey QR code with the Android camera, then select CorePass when asked which passkey provider to use.</p></details>
+		</div>}
 		<dialog ref={guideDialog} className={styles.passkeyGuideDialog} onClose={() => setSelectedGuide(null)} onClick={(event) => {if (event.target === event.currentTarget) guideDialog.current?.close();}} aria-label={selectedGuide ? `${selectedGuide.label} CorePass passkey guide` : 'CorePass passkey guide'}>
 			{selectedGuide && <><div className={styles.passkeyGuideDialogHeader}><strong>{selectedGuide.label}: choose CorePass for passkeys</strong><button type="button" onClick={() => guideDialog.current?.close()} aria-label="Close guide">×</button></div><img key={guideRun} src={`${selectedGuide.animation}?replay=${guideRun}`} alt={`Animated steps to set CorePass as the passkey provider on ${selectedGuide.label}`} width="415" height="480"/></>}
 		</dialog>

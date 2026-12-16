@@ -5,7 +5,9 @@ sidebar_position: 2
 
 ## Sign in
 
-Choose **Continue with CorePass** on the login page and approve the passkey prompt. If you have an Onion Email account linked to CorePass, you’ll be taken to your aliases. Connect remains available as a separate sign-in method.
+Choose **Continue with CorePass** on the login page and approve the passkey prompt. If you have an Onion Email account linked to CorePass, you’ll be taken to your aliases. <a href="https://corepass.net/" target="_blank" rel="noopener noreferrer">Get CorePass</a> if it is not installed yet.
+
+When using CorePass on an Android phone to sign in on a computer, turn on Bluetooth on both devices and keep the phone nearby and unlocked. CorePass's Android passkey provider requires Android 14 or later. Scan the browser's fresh passkey QR code with the Android camera, then choose CorePass as the passkey provider. If the browser says the devices could not connect, restart the passkey prompt and scan a new code. The browser and operating system handle this nearby connection before Onion Email receives a passkey response.
 
 ## Register
 
