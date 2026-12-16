@@ -70,6 +70,7 @@ type AliasSubscriptionRow = {
 
 const EMAIL_PATTERN = /^[a-z0-9.!#$%&'+*\/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
 const DAY_SECONDS = 86_400;
+const WHITELIST_NAME_PATTERN = /^[a-z_-]{1,16}$/;
 const HOUR_SECONDS = 3_600;
 const RESERVED_LOCAL_PARTS = new Set([
 	'abuse',
@@ -668,6 +669,28 @@ function validWhitelistEmail(value: string): boolean {
 	return value.length <= 254 && local.length <= 64 && !local.startsWith('.') && !local.endsWith('.') && !local.includes('..') && EMAIL_PATTERN.test(value);
 }
 
+async function getNotificationEmail(userId: string, env: AuthEnv): Promise<Response> {
+	const row = await env.DB.prepare('SELECT email, dismissed FROM account_notification WHERE userId = ?').bind(userId).first<{email:string|null;dismissed:number}>();
+	return json({email: row?.email ?? null, prompted: Boolean(row)});
+}
+
+async function setNotificationEmail(request: Request, userId: string, env: AuthEnv): Promise<Response> {
+	const body = await request.json<{email?:unknown;skip?:unknown}>();
+	if (body.skip === true) {
+		await env.DB.prepare('INSERT INTO account_notification (userId, email, dismissed, updatedAt) VALUES (?, NULL, 1, ?) ON CONFLICT(userId) DO UPDATE SET email = NULL, dismissed = 1, updatedAt = excluded.updatedAt').bind(userId, Math.floor(Date.now()/1000)).run();
+		return json({email:null,prompted:true});
+	}
+	const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+	if (!validWhitelistEmail(email)) return json({error:'Enter a valid notification email address of up to 254 characters.'},400);
+	await env.DB.prepare('INSERT INTO account_notification (userId, email, dismissed, updatedAt) VALUES (?, ?, 1, ?) ON CONFLICT(userId) DO UPDATE SET email = excluded.email, dismissed = 1, updatedAt = excluded.updatedAt').bind(userId,email,Math.floor(Date.now()/1000)).run();
+	return json({email,prompted:true});
+}
+
+async function deleteNotificationEmail(userId:string,env:AuthEnv):Promise<Response> {
+	await env.DB.prepare('INSERT INTO account_notification (userId, email, dismissed, updatedAt) VALUES (?, NULL, 1, ?) ON CONFLICT(userId) DO UPDATE SET email = NULL, dismissed = 1, updatedAt = excluded.updatedAt').bind(userId,Math.floor(Date.now()/1000)).run();
+	return new Response(null,{status:204});
+}
+
 async function listWhitelists(userId: string, env: AuthEnv): Promise<Response> {
 	const result = await env.DB.prepare('SELECT id, name FROM sender_whitelist WHERE userId = ? ORDER BY name, id').bind(userId).all();
 	return json({lists: result.results});
@@ -676,7 +699,7 @@ async function listWhitelists(userId: string, env: AuthEnv): Promise<Response> {
 async function createWhitelist(request: Request, userId: string, env: AuthEnv): Promise<Response> {
 	const body = await request.json<{name?: unknown}>();
 	const name = typeof body.name === 'string' ? body.name.trim() : '';
-	if (!name || name.length > 60 || /[\x00-\x1f\x7f]/.test(name)) return json({error: 'Enter a whitelist name of up to 60 characters.'}, 400);
+	if (!WHITELIST_NAME_PATTERN.test(name)) return json({error: 'Use 1–16 lowercase letters, underscores, or hyphens for the whitelist name.'}, 400);
 	const list = {id: crypto.randomUUID(), name};
 	try {
 		await env.DB.prepare('INSERT INTO sender_whitelist (id, userId, name, createdAt) VALUES (?, ?, ?, ?)').bind(list.id, userId, name, Math.floor(Date.now() / 1000)).run();
@@ -691,7 +714,7 @@ async function createWhitelist(request: Request, userId: string, env: AuthEnv): 
 async function updateWhitelist(request: Request, userId: string, listId: string, env: AuthEnv): Promise<Response> {
 	const body = await request.json<{name?: unknown}>();
 	const name = typeof body.name === 'string' ? body.name.trim() : '';
-	if (!name || name.length > 60 || /[\x00-\x1f\x7f]/.test(name)) return json({error: 'Enter a whitelist name of up to 60 characters.'}, 400);
+	if (!WHITELIST_NAME_PATTERN.test(name)) return json({error: 'Use 1–16 lowercase letters, underscores, or hyphens for the whitelist name.'}, 400);
 	try {
 		const result = await env.DB.prepare('UPDATE sender_whitelist SET name = ? WHERE id = ? AND userId = ?').bind(name, listId, userId).run();
 		return result.meta.changes === 1 ? json({list: {id: listId, name}}) : json({error: 'Whitelist not found.'}, 404);
@@ -768,6 +791,9 @@ async function handleApi(request: Request, env: AuthEnv): Promise<Response> {
 	}
 	const user = await getUser(request, env);
 	if (!user) return json({error: 'Authentication required.'}, 401);
+	if (url.pathname === '/api/notification-email' && request.method === 'GET') return getNotificationEmail(user.id,env);
+	if (url.pathname === '/api/notification-email' && request.method === 'PUT') return setNotificationEmail(request,user.id,env);
+	if (url.pathname === '/api/notification-email' && request.method === 'DELETE') return deleteNotificationEmail(user.id,env);
 	if (url.pathname === '/api/whitelists' && request.method === 'GET') return listWhitelists(user.id, env);
 	if (url.pathname === '/api/whitelists' && request.method === 'POST') return createWhitelist(request, user.id, env);
 	const whitelistMatch = url.pathname.match(/^\/api\/whitelists\/([^/]+)$/);
@@ -813,16 +839,18 @@ async function sendExpiryReminders(env: AuthEnv, scheduledAt: number): Promise<v
 	const windowEnd = windowStart + HOUR_SECONDS;
 	const reminders = await env.DB.prepare(`
 		WITH due AS (
-			SELECT r.id, r.sourceAddress, CASE WHEN s.graceUntil > r.expiresAt THEN s.graceUntil ELSE r.expiresAt END AS accessUntil,
-				r.expiryReminderSentFor, CASE WHEN u.email LIKE '%@connect.invalid' OR u.email LIKE '%@corepass.onion.email' THEN r.destinationAddress ELSE u.email END AS userEmail
+			SELECT r.id, r.sourceAddress, r.expiresAt, s.graceUntil,
+				CASE WHEN s.graceUntil > r.expiresAt THEN s.graceUntil ELSE r.expiresAt END AS accessUntil,
+				r.expiryReminderSentFor, n.email AS userEmail
 			FROM email_redirection r
-			JOIN user u ON u.id = r.userId
+			JOIN account_notification n ON n.userId = r.userId AND n.email IS NOT NULL
 			LEFT JOIN alias_subscription s ON s.redirectionId = r.id
 			WHERE r.userId != 'legacy-import' AND r.sponsored = 0
 				AND (s.redirectionId IS NULL OR s.cancelAtPeriodEnd = 1 OR s.status IN ('past_due', 'unpaid', 'canceled', 'incomplete_expired'))
 		)
 		SELECT id, sourceAddress, accessUntil, userEmail FROM due
-		WHERE accessUntil >= ? AND accessUntil < ? AND (expiryReminderSentFor IS NULL OR expiryReminderSentFor != accessUntil)
+		WHERE accessUntil >= ? AND accessUntil < ? AND (graceUntil IS NULL OR graceUntil <= expiresAt)
+			AND (expiryReminderSentFor IS NULL OR expiryReminderSentFor != accessUntil)
 		ORDER BY accessUntil LIMIT 500
 	`).bind(windowStart, windowEnd).all<ExpiryReminderRow>();
 
@@ -845,6 +873,65 @@ async function sendExpiryReminders(env: AuthEnv, scheduledAt: number): Promise<v
 	}
 }
 
+async function sendGraceNotices(env:AuthEnv,scheduledAt:number):Promise<void> {
+	const rows=await env.DB.prepare(`SELECT s.redirectionId AS id,r.sourceAddress,s.graceUntil,n.email AS userEmail
+		FROM alias_subscription s JOIN email_redirection r ON r.id=s.redirectionId
+		JOIN account_notification n ON n.userId=r.userId AND n.email IS NOT NULL
+		WHERE r.sponsored=0 AND s.graceUntil>? AND s.graceUntil>r.expiresAt
+		AND s.status IN ('past_due','unpaid','canceled')
+		AND (s.graceNoticeSentFor IS NULL OR s.graceNoticeSentFor!=s.graceUntil) LIMIT 500`).bind(scheduledAt).all<{id:string;sourceAddress:string;graceUntil:number;userEmail:string}>();
+	for(const row of rows.results){
+		try{
+			const end=new Date(row.graceUntil*1000).toISOString().replace('.000Z',' UTC');
+			await env.EMAIL.send({to:row.userEmail,from:{email:'notifications@onion.email',name:'Onion Email'},replyTo:'info@onion.email',subject:`Payment grace period for ${row.sourceAddress}`,
+				text:`A payment for ${row.sourceAddress} did not complete. The grace period ends ${end}. Renew or update payment before then. After the grace period, your alias and any unshared sender lists can be permanently deleted. Visit ${env.BETTER_AUTH_URL||'https://onion.email'}/account/aliases`,
+				html:`<p>A payment for <strong>${escapeHtml(row.sourceAddress)}</strong> did not complete. The grace period ends ${escapeHtml(end)}.</p><p>Renew or update payment before then. After the grace period, your alias and any unshared sender lists can be permanently deleted.</p><p><a href="${escapeHtml(env.BETTER_AUTH_URL||'https://onion.email')}/account/aliases">Manage aliases</a></p>`});
+			await env.DB.prepare('UPDATE alias_subscription SET graceNoticeSentFor=? WHERE redirectionId=? AND graceUntil=?').bind(row.graceUntil,row.id,row.graceUntil).run();
+		}catch(error){console.error(JSON.stringify({event:'grace_notice_failed',redirectionId:row.id,error:error instanceof Error?error.message:String(error)}));}
+	}
+}
+
+async function sendDeletionReminders(env:AuthEnv,scheduledAt:number):Promise<void> {
+	const rows=await env.DB.prepare(`WITH due AS (
+		SELECT r.id,r.sourceAddress,n.email AS userEmail,r.deletionReminderSentFor,
+		MAX(CASE WHEN s.graceUntil>r.expiresAt THEN s.graceUntil
+		ELSE (CASE WHEN r.expiresAt>0 THEN r.expiresAt ELSE r.createdAt END)+? END,COALESCE(r.cleanupNotBefore,0)) AS deleteAt
+		FROM email_redirection r JOIN account_notification n ON n.userId=r.userId AND n.email IS NOT NULL
+		LEFT JOIN alias_subscription s ON s.redirectionId=r.id
+		WHERE r.sponsored=0 AND (s.redirectionId IS NULL OR s.status IN ('past_due','unpaid','canceled','incomplete_expired','checkout_pending') OR s.cancelAtPeriodEnd=1)
+	) SELECT id,sourceAddress,userEmail,deleteAt FROM due WHERE deleteAt>=? AND deleteAt<?
+	AND (deletionReminderSentFor IS NULL OR deletionReminderSentFor!=deleteAt) LIMIT 500`).bind(GRACE_SECONDS,scheduledAt+DAY_SECONDS,scheduledAt+DAY_SECONDS+HOUR_SECONDS).all<{id:string;sourceAddress:string;userEmail:string;deleteAt:number}>();
+	for(const row of rows.results){
+		try{
+			const end=new Date(row.deleteAt*1000).toISOString().replace('.000Z',' UTC');
+			await env.EMAIL.send({to:row.userEmail,from:{email:'notifications@onion.email',name:'Onion Email'},replyTo:'info@onion.email',subject:`${row.sourceAddress} will be deleted in one day`,
+				text:`Your unpaid alias ${row.sourceAddress} is scheduled for permanent deletion on ${end}. Any sender list no longer used by another alias will also be deleted. Renew now: ${env.BETTER_AUTH_URL||'https://onion.email'}/account/aliases`,
+				html:`<p>Your unpaid alias <strong>${escapeHtml(row.sourceAddress)}</strong> is scheduled for permanent deletion on ${escapeHtml(end)}.</p><p>Any sender list no longer used by another alias will also be deleted.</p><p><a href="${escapeHtml(env.BETTER_AUTH_URL||'https://onion.email')}/account/aliases">Renew now</a></p>`});
+			await env.DB.prepare('UPDATE email_redirection SET deletionReminderSentFor=? WHERE id=?').bind(row.deleteAt,row.id).run();
+		}catch(error){console.error(JSON.stringify({event:'deletion_reminder_failed',redirectionId:row.id,error:error instanceof Error?error.message:String(error)}));}
+	}
+}
+
+async function deleteExpiredAliases(env:AuthEnv,scheduledAt:number):Promise<void> {
+	const rows=await env.DB.prepare(`SELECT r.id,r.userId,r.whitelistId FROM email_redirection r
+		LEFT JOIN alias_subscription s ON s.redirectionId=r.id
+		WHERE r.sponsored=0 AND (s.redirectionId IS NULL OR s.status IN ('past_due','unpaid','canceled','incomplete_expired','checkout_pending') OR s.cancelAtPeriodEnd=1)
+		AND MAX(CASE WHEN s.graceUntil>r.expiresAt THEN s.graceUntil
+		ELSE (CASE WHEN r.expiresAt>0 THEN r.expiresAt ELSE r.createdAt END)+? END,COALESCE(r.cleanupNotBefore,0))<=? LIMIT 500`).bind(GRACE_SECONDS,scheduledAt).all<{id:string;userId:string;whitelistId:string|null}>();
+	for(const row of rows.results){
+		try{
+			const deleted=await env.DB.prepare(`DELETE FROM email_redirection WHERE id=? AND sponsored=0
+				AND NOT EXISTS (SELECT 1 FROM alias_subscription s WHERE s.redirectionId=email_redirection.id AND (s.status NOT IN ('past_due','unpaid','canceled','incomplete_expired','checkout_pending') AND s.cancelAtPeriodEnd=0))
+				AND MAX(CASE WHEN (SELECT graceUntil FROM alias_subscription WHERE redirectionId=email_redirection.id)>expiresAt
+				THEN (SELECT graceUntil FROM alias_subscription WHERE redirectionId=email_redirection.id)
+				ELSE (CASE WHEN expiresAt>0 THEN expiresAt ELSE createdAt END)+? END,COALESCE(cleanupNotBefore,0))<=?`).bind(row.id,GRACE_SECONDS,scheduledAt).run();
+			if(deleted.meta.changes!==1)continue;
+			if(row.whitelistId)await env.DB.prepare('DELETE FROM sender_whitelist WHERE id=? AND userId=? AND NOT EXISTS (SELECT 1 FROM email_redirection WHERE whitelistId=?)').bind(row.whitelistId,row.userId,row.whitelistId).run();
+			await env.DB.prepare('DELETE FROM sender_whitelist WHERE userId=? AND NOT EXISTS (SELECT 1 FROM email_redirection WHERE userId=?)').bind(row.userId,row.userId).run();
+		}catch(error){console.error(JSON.stringify({event:'expired_alias_cleanup_failed',redirectionId:row.id,error:error instanceof Error?error.message:String(error)}));}
+	}
+}
+
 export default {
 	async fetch(request, env): Promise<Response> {
 		const pathname = new URL(request.url).pathname;
@@ -857,6 +944,10 @@ export default {
 		return env.ASSETS.fetch(request);
 	},
 	async scheduled(controller, env): Promise<void> {
-		await sendExpiryReminders(env, Math.floor(controller.scheduledTime / 1000));
+		const scheduledAt=Math.floor(controller.scheduledTime/1000);
+		await sendGraceNotices(env,scheduledAt);
+		await sendExpiryReminders(env,scheduledAt);
+		await sendDeletionReminders(env,scheduledAt);
+		await deleteExpiredAliases(env,scheduledAt);
 	},
 } satisfies ExportedHandler<AuthEnv>;

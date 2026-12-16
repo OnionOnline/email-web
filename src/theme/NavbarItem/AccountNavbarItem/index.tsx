@@ -3,7 +3,7 @@ import BrowserOnly from '@docusaurus/BrowserOnly';
 import Link from '@docusaurus/Link';
 import {blo} from '@blockchainhub/blo';
 import ICAN from '@blockchainhub/ican';
-import {Check, ChevronDown, Copy, LayoutDashboard, LogOut, Mail, Plus, ShieldCheck} from 'lucide-react';
+import {Check, ChevronDown, Copy, LayoutDashboard, LogOut, Mail, Plus, Settings, ShieldCheck} from 'lucide-react';
 import {authClient, getAuthUser} from '../../../lib/auth-client';
 import styles from './styles.module.css';
 
@@ -56,11 +56,12 @@ function AccountMenu(): React.JSX.Element {
 			<Link to="/account/aliases" onClick={() => {if (menu.current) menu.current.open = false;}}><Mail size={17} aria-hidden="true"/>Email aliases</Link>
 			<Link to="/account/order" onClick={() => {if (menu.current) menu.current.open = false;}}><Plus size={17} aria-hidden="true"/>Order new alias</Link>
 			<Link to="/account/whitelist" onClick={() => {if (menu.current) menu.current.open = false;}}><ShieldCheck size={17} aria-hidden="true"/>Sender whitelists</Link>
+			<Link to="/account/settings" onClick={() => {if (menu.current) menu.current.open = false;}}><Settings size={17} aria-hidden="true"/>Settings</Link>
 			<button type="button" onClick={() => void authClient.signOut({fetchOptions: {onSuccess: () => window.location.assign('/')}})}><LogOut size={17} aria-hidden="true"/>Sign out</button>
 		</div>
 	</details>;
 }
 
 export default function AccountNavbarItem(): React.JSX.Element {
-	return <BrowserOnly fallback={<Link className="navbar__link navbar-sign-in-button" to="/login">Sign in</Link>}>{() => <AccountMenu/>}</BrowserOnly>;
+	return <BrowserOnly fallback={<span className={styles.placeholder} aria-label="Checking session"/>}>{() => <AccountMenu/>}</BrowserOnly>;
 }

@@ -5,21 +5,24 @@ import {test} from 'node:test';
 import vm from 'node:vm';
 import {RE2JS} from 're2js';
 import {transformSync} from 'esbuild';
+import {GRACE_SECONDS} from '../worker/billing.ts';
 
 // Exercise the actual API functions and SQL against an isolated SQLite database.
 const source = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8').replace(/^import .*;$/gm, '');
 const code = transformSync(source.replace('export default {', 'const worker = {'), {loader: 'ts'}).code;
-const context = vm.createContext({Response, Request, crypto, URL, RE2JS, Error, paymentSettings: () => ({stripe: true, corepay: true, coreport: true, gatepay: true})});
+const context = vm.createContext({Response, Request, crypto, URL, RE2JS, Error, GRACE_SECONDS, paymentSettings: () => ({stripe: true, corepay: true, coreport: true, gatepay: true})});
 const validatorSource = readFileSync(new URL('../src/lib/whitelist-regex.ts', import.meta.url), 'utf8').replace(/^import .*;$/gm, '').replace(/^export /gm, '');
 vm.runInContext(transformSync(validatorSource, {loader: 'ts'}).code, context);
 vm.runInContext(code, context);
 
 function setup() {
 	const db = new DatabaseSync(':memory:');
+	db.exec('PRAGMA foreign_keys = ON');
 	db.exec(readFileSync(new URL('../migrations/0001_portal_initial.sql', import.meta.url), 'utf8'));
 	db.exec(readFileSync(new URL('../migrations/0002_named_whitelists.sql', import.meta.url), 'utf8'));
+	db.exec(readFileSync(new URL('../migrations/0003_notifications_and_whitelist_rules.sql', import.meta.url), 'utf8'));
 	db.exec("INSERT INTO user (id, name, email, createdAt, updatedAt) VALUES ('owner', 'Owner', 'owner@example.com', 0, 0)");
-	db.exec("INSERT INTO sender_whitelist (id, userId, name, createdAt) VALUES ('list-owner', 'owner', 'Main', 0)");
+	db.exec("INSERT INTO sender_whitelist (id, userId, name, createdAt) VALUES ('list-owner', 'owner', 'main', 0)");
 	db.exec("INSERT INTO email_redirection (id, userId, sourceAddress, destinationAddress, createdAt, updatedAt) VALUES ('existing', 'owner', 'existing@onion.email', 'private@example.com', 0, 0)");
 	const env = {DB: {prepare(sql) {return {bind(...args) {return {
 		async run() {return {meta: {changes: Number(db.prepare(sql).run(...args).changes)}};},
@@ -149,7 +152,7 @@ test('custom entries are normalized, deduplicated and isolated by user', async (
 	const {db, env} = setup();
 	try {
 		db.exec("INSERT INTO user (id, name, email, createdAt, updatedAt) VALUES ('other', 'Other', 'other@example.com', 0, 0)");
-		db.exec("INSERT INTO sender_whitelist (id, userId, name, createdAt) VALUES ('list-other', 'other', 'Main', 0)");
+		db.exec("INSERT INTO sender_whitelist (id, userId, name, createdAt) VALUES ('list-other', 'other', 'main', 0)");
 		const response = await context.addWhitelistEntry(entryRequest({kind: 'email', value: ' Codes@Example.com '}), 'owner', 'list-owner', env);
 		assert.equal(response.status, 201);
 		const {entry} = await response.json();
@@ -202,13 +205,24 @@ test('limits each account to 10 lists and each list to 10 regex patterns', async
 	const {db,env}=setup();
 	try {
 		const listRequest=name=>new Request('https://onion.email/api/whitelists',{method:'POST',body:JSON.stringify({name})});
-		for(let i=1;i<10;i++) assert.equal((await context.createWhitelist(listRequest(`List ${i}`),'owner',env)).status,201);
-		assert.equal((await context.createWhitelist(listRequest('Overflow'),'owner',env)).status,409);
-		assert.throws(()=>db.prepare("INSERT INTO sender_whitelist VALUES ('extra','owner','Extra',0)").run(),/WHITELIST_LIST_LIMIT/);
+		for(let i=1;i<10;i++) assert.equal((await context.createWhitelist(listRequest(`list_${String.fromCharCode(97+i)}`),'owner',env)).status,201);
+		assert.equal((await context.createWhitelist(listRequest('overflow'),'owner',env)).status,409);
+		assert.throws(()=>db.prepare("INSERT INTO sender_whitelist VALUES ('extra','owner','extra',0)").run(),/WHITELIST_LIST_LIMIT/);
 		for(let i=0;i<10;i++) assert.equal((await context.addWhitelistEntry(entryRequest({kind:'regex',value:`codes${i}@example.com`}), 'owner','list-owner',env)).status,201);
 		assert.equal((await context.addWhitelistEntry(entryRequest({kind:'regex',value:'overflow@example.com'}), 'owner','list-owner',env)).status,409);
 		assert.throws(()=>db.prepare("INSERT INTO sender_whitelist_entry VALUES ('extra','list-owner','owner','regex','extra@example.com',0)").run(),/WHITELIST_REGEX_LIMIT/);
-		assert.equal((await context.addWhitelistEntry(entryRequest({kind:'regex',value:'overflow@example.com'}), 'owner',db.prepare("SELECT id FROM sender_whitelist WHERE name = 'List 1'").get().id,env)).status,201);
+		assert.equal((await context.addWhitelistEntry(entryRequest({kind:'regex',value:'overflow@example.com'}), 'owner',db.prepare("SELECT id FROM sender_whitelist WHERE name = 'list_b'").get().id,env)).status,201);
+	} finally {db.close();}
+});
+
+test('whitelist names use only lowercase letters, underscores and hyphens up to 16 characters', async () => {
+	const {db,env}=setup();
+	try {
+		const make=name=>new Request('https://onion.email/api/whitelists',{method:'POST',body:JSON.stringify({name})});
+		for(const name of ['with space','Upper','digits1','too_long_for_a_name','']) assert.equal((await context.createWhitelist(make(name),'owner',env)).status,400,name);
+		assert.equal((await context.createWhitelist(make('work_senders'),'owner',env)).status,201);
+		assert.equal((await context.updateWhitelist(make('bad name'),'owner','list-owner',env)).status,400);
+		assert.throws(()=>db.prepare("INSERT INTO sender_whitelist VALUES ('bad','owner','bad name',0)").run(),/WHITELIST_NAME_INVALID/);
 	} finally {db.close();}
 });
 
@@ -216,12 +230,67 @@ test('selected whitelist must belong to the alias owner and cannot be deleted wh
 	const {db,env}=setup();
 	try {
 		db.exec("INSERT INTO user (id,name,email,createdAt,updatedAt) VALUES ('other','Other','other@example.com',0,0)");
-		db.exec("INSERT INTO sender_whitelist (id,userId,name,createdAt) VALUES ('other-list','other','Other',0)");
+		db.exec("INSERT INTO sender_whitelist (id,userId,name,createdAt) VALUES ('other-list','other','other',0)");
 		assert.equal((await context.updateRedirection(request({whitelistMode:'custom',whitelistId:'other-list'}),'owner','existing',env)).status,400);
 		assert.equal((await context.updateRedirection(request({whitelistMode:'custom',whitelistId:'list-owner'}),'owner','existing',env)).status,200);
 		assert.equal((await context.deleteWhitelist('owner','list-owner',env)).status,409);
 		assert.equal((await context.updateRedirection(request({whitelistMode:'default'}),'owner','existing',env)).status,200);
 		assert.equal((await context.deleteWhitelist('owner','list-owner',env)).status,204);
+	} finally {db.close();}
+});
+
+test('removing a whitelist also removes its sender entries', async () => {
+	const {db,env}=setup();
+	try {
+		assert.equal((await context.addWhitelistEntry(entryRequest({kind:'email',value:'codes@example.com'}),'owner','list-owner',env)).status,201);
+		assert.equal((await context.deleteWhitelist('owner','list-owner',env)).status,204);
+		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sender_whitelist_entry WHERE userId='owner'").get().count,0);
+	} finally {db.close();}
+});
+
+test('notification email can be set, skipped, changed, and removed', async () => {
+	const {db,env}=setup();
+	try {
+		const make=body=>new Request('https://onion.email/api/notification-email',{method:'PUT',body:JSON.stringify(body)});
+		assert.deepEqual(JSON.parse(JSON.stringify(await (await context.getNotificationEmail('owner',env)).json())),{email:null,prompted:false});
+		assert.equal((await context.setNotificationEmail(make({email:'invalid'}),'owner',env)).status,400);
+		assert.equal((await context.setNotificationEmail(make({email:'You@Example.com'}),'owner',env)).status,200);
+		assert.equal((await (await context.getNotificationEmail('owner',env)).json()).email,'you@example.com');
+		assert.equal((await context.setNotificationEmail(make({skip:true}),'owner',env)).status,200);
+		assert.equal((await (await context.getNotificationEmail('owner',env)).json()).email,null);
+		assert.equal((await context.setNotificationEmail(make({email:'new@example.com'}),'owner',env)).status,200);
+		assert.equal((await context.deleteNotificationEmail('owner',env)).status,204);
+		assert.equal((await (await context.getNotificationEmail('owner',env)).json()).prompted,true);
+	} finally {db.close();}
+});
+
+test('expired unpaid aliases and their unused sender lists are removed after retention', async () => {
+	const {db,env}=setup();
+	try {
+		const now=Math.floor(Date.now()/1000);
+		db.prepare("UPDATE email_redirection SET whitelistMode='custom',whitelistId='list-owner',createdAt=?,expiresAt=? WHERE id='existing'").run(now-10*86400,now-6*86400);
+		assert.equal((await context.addWhitelistEntry(entryRequest({kind:'email',value:'codes@example.com'}),'owner','list-owner',env)).status,201);
+		await context.deleteExpiredAliases(env,now);
+		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM email_redirection WHERE id='existing'").get().count,0);
+		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sender_whitelist WHERE id='list-owner'").get().count,0);
+		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sender_whitelist_entry WHERE userId='owner'").get().count,0);
+	} finally {db.close();}
+});
+
+test('cleanup retains a sender list until its last alias expires', async () => {
+	const {db,env}=setup();
+	try {
+		const now=Math.floor(Date.now()/1000);
+		db.prepare("UPDATE email_redirection SET whitelistMode='custom',whitelistId='list-owner',createdAt=?,expiresAt=? WHERE id='existing'").run(now-10*86400,now-6*86400);
+		db.prepare("INSERT INTO email_redirection (id,userId,sourceAddress,destinationAddress,whitelistMode,whitelistId,expiresAt,createdAt,updatedAt) VALUES ('second','owner','second@onion.email','private@example.com','custom','list-owner',?,?,?)").run(now+86400,now,now);
+		assert.equal((await context.addWhitelistEntry(entryRequest({kind:'email',value:'codes@example.com'}),'owner','list-owner',env)).status,201);
+		await context.deleteExpiredAliases(env,now);
+		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM email_redirection WHERE id='existing'").get().count,0);
+		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sender_whitelist WHERE id='list-owner'").get().count,1);
+		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sender_whitelist_entry WHERE listId='list-owner'").get().count,1);
+		await context.deleteExpiredAliases(env,now+7*86400);
+		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sender_whitelist WHERE id='list-owner'").get().count,0);
+		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sender_whitelist_entry WHERE listId='list-owner'").get().count,0);
 	} finally {db.close();}
 });
 

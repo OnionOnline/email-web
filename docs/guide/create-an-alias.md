@@ -31,4 +31,4 @@ The encryption and signature settings also apply to plus-address variants. White
 
 ## Change or remove an alias
 
-Use **Edit** in your account to change the destination or preferences. Changes to an active alias take effect immediately. Use **Manage billing** to update your payment method or cancel automatic renewal. Cancellation keeps the alias active through its paid period. If a monthly renewal fails, a previously paid alias remains active for a 5-day grace period. Removing an alias cancels its subscription immediately and ends any remaining paid time.
+Use **Edit** in your account to change the destination or preferences. Changes to an active alias take effect immediately. Use **Manage billing** to update your payment method or cancel automatic renewal. Cancellation keeps the alias active through its paid period. If a monthly renewal fails, a previously paid alias remains active for a 5-day grace period. Removing an alias cancels its subscription immediately and ends any remaining paid time. See [payment reminders and deletion](payment-reminders.md) to understand when unpaid aliases are removed.
