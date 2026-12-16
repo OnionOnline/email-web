@@ -1,41 +1,48 @@
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import BrowserOnly from '@docusaurus/BrowserOnly';
 import Head from '@docusaurus/Head';
 import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
 import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, CreditCard, ExternalLink, Pencil, Plus, Trash2, X} from 'lucide-react';
 import {authClient, getAuthUser} from '../../lib/auth-client';
+import {validateWhitelistRegex} from '../../lib/whitelist-regex';
 import styles from '../account.module.css';
 
 type WhitelistMode = 'default' | 'off' | 'custom';
-type WhitelistEntry = {id:string;kind:'email'|'regex';value:string;sampleAddress:string|null};
+type WhitelistList = {id:string;name:string};
+type WhitelistEntry = {id:string;kind:'email'|'regex';value:string};
 type WhitelistSortKey = 'kind' | 'value';
-type Redirection = {id:string;sourceAddress:string;orderable:boolean;destinationAddress:string;preservePlus:boolean;whitelistMode:WhitelistMode;requireSignature:boolean;sponsored:boolean;sponsoredLevel:number|null;expiresAt:string|null;graceUntil:string|null;subscriptionStatus:string|null;paymentProvider:string|null;cancelAtPeriodEnd:boolean;renewsAt:string|null;remainingDays:number|null;active:boolean};
+type Redirection = {id:string;sourceAddress:string;orderable:boolean;destinationAddress:string;preservePlus:boolean;whitelistMode:WhitelistMode;whitelistId:string|null;requireSignature:boolean;sponsored:boolean;sponsoredLevel:number|null;expiresAt:string|null;graceUntil:string|null;subscriptionStatus:string|null;paymentProvider:string|null;cancelAtPeriodEnd:boolean;renewsAt:string|null;remainingDays:number|null;active:boolean};
 type PaymentMethods = {stripe:boolean;corepay:boolean;coreport:boolean;gatepay:boolean};
-export type FormState = {sourceAddress:string;destinationAddress:string;preservePlus:boolean;whitelistMode:WhitelistMode;requireSignature:boolean};
-export const EMPTY_FORM: FormState = {sourceAddress:'',destinationAddress:'',preservePlus:false,whitelistMode:'default',requireSignature:false};
+export type FormState = {sourceAddress:string;destinationAddress:string;preservePlus:boolean;whitelistMode:WhitelistMode;whitelistId:string|null;requireSignature:boolean};
+export const EMPTY_FORM: FormState = {sourceAddress:'',destinationAddress:'',preservePlus:false,whitelistMode:'default',whitelistId:null,requireSignature:false};
 
 export async function api<T>(path:string,init?:RequestInit):Promise<T>{const response=await fetch(path,{headers:{'Content-Type':'application/json'},...init});if(!response.ok){const data=await response.json().catch(()=>({error:'Request failed.'})) as {error?:string};throw new Error(data.error||'Request failed.');}return response.status===204?undefined as T:response.json() as Promise<T>;}
 
-export function RedirectionForm({initial,editing,busy,onCancel,onSave}:{initial:FormState;editing:boolean;busy:boolean;onCancel:()=>void;onSave:(form:FormState)=>Promise<void>}):React.JSX.Element{
+export function RedirectionForm({initial,editing,busy,whitelists,onCancel,onSave}:{initial:FormState;editing:boolean;busy:boolean;whitelists:WhitelistList[];onCancel:()=>void;onSave:(form:FormState)=>Promise<void>}):React.JSX.Element{
 	const[form,setForm]=useState(initial);
 	const localPart=form.sourceAddress.split('@')[0];
-	return <form className={styles.form} onSubmit={(event)=>{event.preventDefault();void onSave(form);}}>
+	return <form className={styles.form} onSubmit={(event)=>{event.preventDefault();if(form.whitelistMode==='custom'&&!form.whitelistId)return;void onSave(form);}}>
 		<div className={styles.addressGroup}><label htmlFor="alias-local-part">Onion Email address</label><span className={styles.addressField}><input id="alias-local-part" type="text" required maxLength={64} pattern={'[^@+\\s]+'} title="Enter an address name without @, +, or spaces" autoComplete="off" autoCapitalize="none" spellCheck={false} value={localPart} placeholder="first.last" onChange={(event)=>setForm({...form,sourceAddress:`${event.target.value}@onion.email`})}/><select aria-label="Email domain" value="@onion.email" onChange={()=>{}}><option value="@onion.email">@onion.email</option></select></span><small>Plain addresses only. The + character is not accepted.</small></div>
 		<label>Redirect to<input type="email" required value={form.destinationAddress} placeholder="private@example.com" onChange={(event)=>setForm({...form,destinationAddress:event.target.value})}/><small>Your private destination also needs to be a plain address.</small></label>
 		<label className={styles.checkbox}><input type="checkbox" checked={form.preservePlus} onChange={(event)=>setForm({...form,preservePlus:event.target.checked})}/><span><strong>Forward + addressing</strong><small>Send name+orders@onion.email to private+orders@example.com.</small></span></label>
 		<label className={styles.checkbox}><input type="checkbox" checked={form.requireSignature} onChange={(event)=>setForm({...form,requireSignature:event.target.checked})}/><span><strong>Require an email signature</strong><small>Reject unsigned messages. The worker checks for a signature but does not verify the sender’s key.</small></span></label>
-		<label>Sender whitelist<select value={form.whitelistMode} onChange={(event)=>setForm({...form,whitelistMode:event.target.value as WhitelistMode})}><option value="default">Default whitelist (default)</option><option value="off">Off — disable whitelisting</option><option value="custom">Custom — use my whitelist</option></select><small>{form.whitelistMode==='custom'?<>Uses only your saved custom entries. <Link to="/account/whitelist">Manage your whitelist</Link>.</>:form.whitelistMode==='off'?'All senders must pass the normal encryption checks and the signature check if enabled.':'Allow the portal’s default senders for onboarding and provider verification codes.'}</small></label>
+		<label>Sender whitelist<select value={form.whitelistMode} onChange={(event)=>{const mode=event.target.value as WhitelistMode;setForm({...form,whitelistMode:mode,whitelistId:mode==='custom'?form.whitelistId??whitelists[0]?.id??null:null});}}><option value="default">Default whitelist (default)</option><option value="off">Off — disable whitelisting</option><option value="custom">Custom — choose a whitelist</option></select><small>{form.whitelistMode==='custom'?<>Only senders in your selected list bypass normal checks. <Link to="/account/whitelist">Manage whitelists</Link>.</>:form.whitelistMode==='off'?'All senders must pass the normal encryption checks and the signature check if enabled.':'Allow the portal’s default senders for onboarding and provider verification codes.'}</small></label>
+		{form.whitelistMode==='custom'&&<label>Choose whitelist<select required value={form.whitelistId??''} onChange={event=>setForm({...form,whitelistId:event.target.value})}><option value="" disabled>Select a whitelist</option>{whitelists.map(list=><option key={list.id} value={list.id}>{list.name}</option>)}</select>{whitelists.length===0&&<small>Create a list on the <Link to="/account/whitelist">whitelist page</Link> first.</small>}</label>}
 		{form.whitelistMode==='default'&&<p><a className={styles.iconLink} href="/docs/guide/whitelisted-senders" target="_blank" rel="noopener noreferrer">View whitelisted email addresses <ExternalLink size={16} aria-hidden="true"/></a></p>}
-		<div className={styles.formActions}><button type="button" className={styles.secondary} onClick={onCancel}><X size={16} aria-hidden="true"/>Cancel</button><button type="submit" className={styles.primary} disabled={busy}>{editing?<Check size={17} aria-hidden="true"/>:<Plus size={17} aria-hidden="true"/>}{busy?'Saving…':editing?'Save changes':'Create alias'}</button></div>
+		<div className={styles.formActions}><button type="button" className={styles.secondary} onClick={onCancel}><X size={16} aria-hidden="true"/>Cancel</button><button type="submit" className={styles.primary} disabled={busy||(form.whitelistMode==='custom'&&!form.whitelistId)}>{editing?<Check size={17} aria-hidden="true"/>:<Plus size={17} aria-hidden="true"/>}{busy?'Saving…':editing?'Save changes':'Create alias'}</button></div>
 	</form>;
 }
 
 export function CustomWhitelist():React.JSX.Element {
+	const [lists,setLists]=useState<WhitelistList[]>([]);
+	const [selectedListId,setSelectedListId]=useState('');
+	const selectedListRef=useRef('');
+	const [listName,setListName]=useState('');
+	const [renameName,setRenameName]=useState('');
 	const [entries,setEntries]=useState<WhitelistEntry[]>([]);
 	const [kind,setKind]=useState<'email'|'regex'>('email');
 	const [value,setValue]=useState('');
-	const [sampleAddress,setSampleAddress]=useState('');
 	const [loading,setLoading]=useState(true);
 	const [busy,setBusy]=useState(false);
 	const [error,setError]=useState<string>();
@@ -44,6 +51,9 @@ export function CustomWhitelist():React.JSX.Element {
 	const [sortDirection,setSortDirection]=useState<'asc'|'desc'>('asc');
 	const [page,setPage]=useState(1);
 	const [pageSize,setPageSize]=useState(10);
+	const regexCount=entries.filter(entry=>entry.kind==='regex').length;
+	const regexFull=kind==='regex'&&regexCount>=10;
+	const regexValidation=useMemo(()=>kind==='regex'&&value.trim()?validateWhitelistRegex(value):null,[kind,value]);
 	const sortedEntries=useMemo(()=>[...entries].sort((a,b)=>{
 		const comparison=a[sortKey].localeCompare(b[sortKey],undefined,{sensitivity:'base'});
 		return (sortDirection==='asc'?comparison:-comparison)||a.id.localeCompare(b.id);
@@ -56,37 +66,57 @@ export function CustomWhitelist():React.JSX.Element {
 		else{setSortKey(key);setSortDirection('asc');}
 		setPage(1);
 	}
-	useEffect(()=>{
-		let active=true;
-		void api<{entries:WhitelistEntry[]}>('/api/whitelist').then(result=>{if(active)setEntries(result.entries);}).catch(cause=>{if(active)setError(cause instanceof Error?cause.message:'Could not load whitelist.');}).finally(()=>{if(active)setLoading(false);});
-		return ()=>{active=false;};
-	},[]);
+	async function selectList(id:string):Promise<void>{
+		selectedListRef.current=id;setSelectedListId(id);setEntries([]);setPage(1);setLoading(true);setError(undefined);
+		try{const result=await api<{entries:WhitelistEntry[]}>(`/api/whitelists/${id}/entries`);if(selectedListRef.current===id)setEntries(result.entries);}catch(cause){if(selectedListRef.current===id)setError(cause instanceof Error?cause.message:'Could not load whitelist.');}finally{if(selectedListRef.current===id)setLoading(false);}
+	}
+	useEffect(()=>{void api<{lists:WhitelistList[]}>('/api/whitelists').then(result=>{setLists(result.lists);if(result.lists[0]){setRenameName(result.lists[0].name);void selectList(result.lists[0].id);}else setLoading(false);}).catch(cause=>{setError(cause instanceof Error?cause.message:'Could not load whitelists.');setLoading(false);});},[]);
+	async function createList(event:React.FormEvent):Promise<void>{
+		event.preventDefault();setBusy(true);setError(undefined);
+		try{const result=await api<{list:WhitelistList}>('/api/whitelists',{method:'POST',body:JSON.stringify({name:listName})});setLists(current=>[...current,result.list].sort((a,b)=>a.name.localeCompare(b.name)));setListName('');setRenameName(result.list.name);selectedListRef.current=result.list.id;setSelectedListId(result.list.id);setEntries([]);setStatus('Whitelist created.');}
+		catch(cause){setError(cause instanceof Error?cause.message:'Could not create whitelist.');}finally{setBusy(false);}
+	}
+	async function renameList(event:React.FormEvent):Promise<void>{
+		event.preventDefault();setBusy(true);setError(undefined);
+		try{const result=await api<{list:WhitelistList}>(`/api/whitelists/${selectedListId}`,{method:'PUT',body:JSON.stringify({name:renameName})});setLists(current=>current.map(list=>list.id===selectedListId?result.list:list).sort((a,b)=>a.name.localeCompare(b.name)));setStatus('Whitelist renamed.');}
+		catch(cause){setError(cause instanceof Error?cause.message:'Could not rename whitelist.');}finally{setBusy(false);}
+	}
+	async function removeList():Promise<void>{
+		if(!window.confirm('Delete this whitelist and all its entries?'))return;
+		setBusy(true);setError(undefined);
+		try{await api(`/api/whitelists/${selectedListId}`,{method:'DELETE'});const remaining=lists.filter(list=>list.id!==selectedListId);setLists(remaining);setStatus('Whitelist deleted.');if(remaining[0]){setRenameName(remaining[0].name);await selectList(remaining[0].id);}else{selectedListRef.current='';setSelectedListId('');setEntries([]);}}
+		catch(cause){setError(cause instanceof Error?cause.message:'Could not delete whitelist.');}finally{setBusy(false);}
+	}
 	async function add(event:React.FormEvent):Promise<void> {
 		event.preventDefault();setBusy(true);setError(undefined);setStatus('');
+		if(regexValidation?.error){setError(regexValidation.error);setBusy(false);return;}
 		try {
-			const result=await api<{entry:WhitelistEntry}>('/api/whitelist',{method:'POST',body:JSON.stringify({kind,value,sampleAddress})});
-			setEntries(current=>[...current,result.entry]);setValue('');setSampleAddress('');setStatus('Whitelist entry added.');
+			const result=await api<{entry:WhitelistEntry}>(`/api/whitelists/${selectedListId}/entries`,{method:'POST',body:JSON.stringify({kind,value})});
+			setEntries(current=>[...current,result.entry]);setValue('');setStatus('Whitelist entry added.');
 		} catch(cause){setError(cause instanceof Error?cause.message:'Could not add entry.');} finally{setBusy(false);}
 	}
 	async function remove(id:string):Promise<void> {
 		setBusy(true);setError(undefined);setStatus('');
 		try {
-			await api(`/api/whitelist/${id}`,{method:'DELETE'});setEntries(current=>current.filter(entry=>entry.id!==id));setStatus('Whitelist entry removed.');
+			await api(`/api/whitelists/${selectedListId}/entries/${id}`,{method:'DELETE'});setEntries(current=>current.filter(entry=>entry.id!==id));setStatus('Whitelist entry removed.');
 		} catch(cause){setError(cause instanceof Error?cause.message:'Could not remove entry.');} finally{setBusy(false);}
 	}
 	return <section className={styles.whitelist} aria-labelledby="custom-whitelist-title">
 		<h2 id="custom-whitelist-title">Sender exceptions</h2>
-		<p>Your list is shared by your aliases set to <strong>Custom</strong>. Matching senders can send onboarding messages and verification codes without the normal encryption or signature checks. Portal defaults are not included.</p>
+		<p>Each alias can use one of your saved lists. Matching senders can bypass the normal encryption or signature checks. Portal defaults are not included.</p>
 		{error&&<p className={styles.error} role="alert">{error}</p>}
-		<p role="status">{loading?'Loading whitelist…':`${entries.length} / 100 entries`}{status&&` · ${status}`}</p>
+		<form className={styles.listForm} onSubmit={event=>void createList(event)}><label>New whitelist name<input required maxLength={60} value={listName} onChange={event=>setListName(event.target.value)} placeholder="Work senders"/></label><button className={styles.primary} type="submit" disabled={busy||lists.length>=10||!listName.trim()}><Plus size={17} aria-hidden="true"/>Create whitelist</button><small>{lists.length} / 10 whitelists</small></form>
+		{lists.length>0&&<><div className={styles.listToolbar}><label>Selected whitelist<select value={selectedListId} disabled={busy} onChange={event=>{const list=lists.find(item=>item.id===event.target.value);setRenameName(list?.name??'');void selectList(event.target.value);}}>{lists.map(list=><option key={list.id} value={list.id}>{list.name}</option>)}</select></label><form onSubmit={event=>void renameList(event)}><label>Rename<input required maxLength={60} value={renameName} onChange={event=>setRenameName(event.target.value)}/></label><button className={styles.secondary} type="submit" disabled={busy||!renameName.trim()}>Rename</button></form><button className={styles.danger} type="button" disabled={busy} onClick={()=>void removeList()}><Trash2 size={16} aria-hidden="true"/>Delete list</button></div>
+		<p role="status">{loading?'Loading whitelist…':`${entries.length} / 100 entries · ${regexCount} / 10 regex patterns`}{status&&` · ${status}`}</p>
 		{!loading&&<>
 			<form className={styles.form} onSubmit={event=>void add(event)}>
 				<label>Entry type<select value={kind} disabled={busy} onChange={event=>setKind(event.target.value as 'email'|'regex')}><option value="email">Email address</option><option value="regex">Regex pattern</option></select></label>
-				<label>{kind==='email'?'Email address':'Email regex pattern'}<input type={kind==='email'?'email':'text'} required maxLength={kind==='email'?254:512} value={value} disabled={busy||entries.length>=100} onChange={event=>setValue(event.target.value)} placeholder={kind==='email'?'codes@example.com':String.raw`noreply\+[a-f0-9]+@am\.atlassian\.com`}/></label>
-				{kind==='regex'&&<label>Example email address<input type="email" required maxLength={254} value={sampleAddress} disabled={busy} onChange={event=>setSampleAddress(event.target.value)} placeholder="noreply+abc123@am.atlassian.com"/><small>The pattern must match this entire email. Matching ignores letter case. Use RE2 regex syntax; lookaround and backreferences are not supported.</small></label>}
-				<div><button className={styles.primary} type="submit" disabled={busy||entries.length>=100}><Plus size={17} aria-hidden="true"/>{busy?'Saving…':'Add whitelist entry'}</button></div>
+				<label>{kind==='email'?'Email address':'Email regex pattern'}<input type={kind==='email'?'email':'text'} required maxLength={kind==='email'?254:512} value={value} disabled={busy||entries.length>=100||regexFull} aria-invalid={Boolean(regexValidation?.error)} aria-describedby={regexValidation?.error?'whitelist-regex-error':undefined} onChange={event=>{setValue(event.target.value);setError(undefined);}} placeholder={kind==='email'?'codes@example.com':String.raw`noreply\+[a-f0-9]+@am\.atlassian\.com`}/>{regexValidation?.error&&<small id="whitelist-regex-error" className={styles.regexError}>{regexValidation.error}</small>}</label>
+				{kind==='regex'&&<div className={styles.regexHelp}><p>The pattern must match the entire sender address. Matching ignores letter case. Lookaround and backreferences are not supported.</p><div><a className={styles.iconLink} href="https://regex101.com/?flavor=golang" target="_blank" rel="noopener noreferrer">Test on regex101 (Golang flavor) <ExternalLink size={15} aria-hidden="true"/></a><Link className={styles.iconLink} to="/docs/guide/whitelist-regex">Accepted regex syntax <ArrowRight size={15} aria-hidden="true"/></Link></div></div>}
+				<div><button className={styles.primary} type="submit" disabled={busy||entries.length>=100||regexFull||Boolean(regexValidation?.error)}><Plus size={17} aria-hidden="true"/>{busy?'Saving…':'Add whitelist entry'}</button></div>
 			</form>
 			{entries.length===100&&<p>Limit reached. Remove an entry to add another.</p>}
+			{regexFull&&<p>Regex limit reached. Remove a pattern to add another.</p>}
 			{entries.length>0?<div className={styles.tableCard}>
 				<div className={styles.tableScroll}><table className={styles.whitelistTable}>
 					<thead><tr>
@@ -98,18 +128,20 @@ export function CustomWhitelist():React.JSX.Element {
 				</table></div>
 				<div className={styles.tablePagination}><span>{(currentPage-1)*pageSize+1}–{Math.min(currentPage*pageSize,entries.length)} of {entries.length}</span><label>Rows per page <select value={pageSize} onChange={event=>{setPageSize(Number(event.target.value));setPage(1);}}><option value={10}>10</option><option value={25}>25</option><option value={50}>50</option><option value={100}>100</option></select></label><div className={styles.pageControls}><button type="button" aria-label="Previous page" disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}><ChevronLeft size={18} aria-hidden="true"/></button><span>Page {currentPage} of {pageCount}</span><button type="button" aria-label="Next page" disabled={currentPage===pageCount} onClick={()=>setPage(currentPage+1)}><ChevronRight size={18} aria-hidden="true"/></button></div></div>
 			</div>:<p className={styles.emptyWhitelist}>No custom entries yet. Aliases using Custom mode will apply normal checks to every sender until you add entries.</p>}
-		</>}
+		</>}</>}
 	</section>;
 }
 
 function Portal():React.JSX.Element{
 	const{data,isPending}=authClient.useSession();const user=getAuthUser(data);const isAuthenticated=Boolean(user&&!user.isAnonymous);
 	const[redirections,setRedirections]=useState<Redirection[]>([]);const[loading,setLoading]=useState(true);const[busy,setBusy]=useState(false);const[error,setError]=useState<string>();const[formMode,setFormMode]=useState<string|null>(null);
+	const[whitelists,setWhitelists]=useState<WhitelistList[]>([]);
 	const[methods,setMethods]=useState<PaymentMethods>({stripe:false,corepay:false,coreport:false,gatepay:false});
 	const hasPaymentMethods=Object.values(methods).some(Boolean);
 	const[monthsByAlias,setMonthsByAlias]=useState<Record<string,number>>({});
 	const load=useCallback(async()=>{if(!isAuthenticated)return;setLoading(true);try{const result=await api<{redirections:Redirection[]}>('/api/redirections');setRedirections(result.redirections);}catch(loadError){setError(loadError instanceof Error?loadError.message:'Could not load redirections.');}finally{setLoading(false);}},[isAuthenticated]);
 	useEffect(()=>{void load();},[load]);const editing=useMemo(()=>redirections.find((item)=>item.id===formMode),[formMode,redirections]);
+	useEffect(()=>{if(isAuthenticated)void api<{lists:WhitelistList[]}>('/api/whitelists').then(result=>setWhitelists(result.lists)).catch(()=>setError('Whitelists could not be loaded.'));},[isAuthenticated]);
 	useEffect(()=>{if(!isAuthenticated)return;void api<{methods:PaymentMethods}>('/api/payment-methods').then(result=>setMethods(result.methods)).catch(()=>setError('Payment methods could not be loaded. Please refresh.'));},[isAuthenticated]);
 	async function checkout(id:string,provider:'stripe'|'corepay'):Promise<void>{setBusy(true);setError(undefined);try{const suffix=provider==='corepay'?'subscribe-corepay':'subscribe';const result=await api<{checkoutUrl:string}>(`/api/redirections/${id}/${suffix}`,{method:'POST'});window.location.assign(result.checkoutUrl);}catch(checkoutError){setError(checkoutError instanceof Error?checkoutError.message:'Could not start subscription.');setBusy(false);}}
 	async function extend(id:string,provider:'coreport'|'gatepay'):Promise<void>{setBusy(true);setError(undefined);try{const suffix=provider==='gatepay'?'extend-gatepay':'extend';const result=await api<{checkoutUrl:string}>(`/api/redirections/${id}/${suffix}`,{method:'POST',body:JSON.stringify({months:monthsByAlias[id]??1})});window.location.assign(result.checkoutUrl);}catch(cause){setError(cause instanceof Error?cause.message:'Could not start the one-time payment.');setBusy(false);}}
@@ -123,7 +155,7 @@ function Portal():React.JSX.Element{
 		{error&&<div className={styles.error} role="alert">{error}<button onClick={()=>setError(undefined)} aria-label="Dismiss"><X size={18} aria-hidden="true"/></button></div>}
 		<section className={styles.billingBar}><div><strong>US$10 per alias per month</strong><span>{hasPaymentMethods?'Choose an available payment method below. Sponsored aliases remain free.':'New payments are temporarily unavailable. Existing paid time remains on your aliases; sponsored aliases remain free.'}</span></div></section>
 		{loading?<div className={styles.empty}>Loading aliases…</div>:redirections.length===0?<div className={styles.empty}><h2>No aliases yet</h2><p>{hasPaymentMethods?'Create a private Onion Email address, then choose an available payment method.':'Create a private Onion Email address. Payment options will appear here when available.'}</p><Link className={styles.primaryLink} to="/account/order"><Plus size={18} aria-hidden="true"/>Order new alias</Link></div>:<div className={styles.list}>{redirections.map((item)=><article className={styles.row} key={item.id}>
-			<div className={styles.route}><strong>{item.sourceAddress}</strong><ArrowRight size={17} aria-hidden="true"/><span>{item.destinationAddress}</span>{item.preservePlus&&<small>+ addressing forwarded</small>}</div>
+			<div className={styles.route}><strong>{item.sourceAddress}</strong><ArrowRight size={17} aria-hidden="true"/><span>{item.destinationAddress}</span>{item.preservePlus&&<small>+ addressing forwarded</small>}{item.whitelistMode==='custom'&&<small>Whitelist: {whitelists.find(list=>list.id===item.whitelistId)?.name??'Unavailable'}</small>}</div>
 			<div className={item.active?styles.active:styles.expired}>{item.sponsored?<><strong>{item.sponsoredLevel===1?'Free sponsored':item.sponsoredLevel===2?'Early adopter':'Sponsored'}</strong><span>No payment required</span></>:<><strong>{item.graceUntil?'Payment grace':item.subscriptionStatus==='checkout_pending'?'Checkout pending':item.subscriptionStatus==='active'&&item.active&&!item.cancelAtPeriodEnd?'Subscribed':item.active?`${item.remainingDays} days left`:'Inactive'}</strong><span>{item.graceUntil?`Access until ${new Date(item.graceUntil).toLocaleDateString()}`:item.cancelAtPeriodEnd&&item.expiresAt?`Ends ${new Date(item.expiresAt).toLocaleDateString()}`:item.paymentProvider==='stripe'&&item.renewsAt?`Renews ${new Date(item.renewsAt).toLocaleDateString()}`:item.expiresAt?`Paid until ${new Date(item.expiresAt).toLocaleDateString()}`:hasPaymentMethods?'Payment required':'Payments unavailable'}</span></>}</div>
 			<div className={styles.rowActions}>
 				<button onClick={()=>setFormMode(item.id)}><Pencil size={16} aria-hidden="true"/>Edit</button>
@@ -138,8 +170,8 @@ function Portal():React.JSX.Element{
 				<button className={styles.danger} disabled={busy} onClick={()=>void remove(item)}><Trash2 size={16} aria-hidden="true"/>Remove</button>
 			</div>
 		</article>)}</div>}
-		<div className={styles.accountLinks}><Link className={styles.iconLink} to="/account/whitelist">Manage custom whitelist <ArrowRight size={17} aria-hidden="true"/></Link></div>
-		{formMode&&<div className={styles.modalBackdrop} role="presentation" onMouseDown={(event)=>{if(event.currentTarget===event.target)setFormMode(null);}}><section className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="redirection-form-title"><h2 id="redirection-form-title">Edit alias</h2><p>Changes apply immediately and do not affect your paid expiry.</p><RedirectionForm key={formMode} editing busy={busy} initial={editing?{sourceAddress:editing.sourceAddress,destinationAddress:editing.destinationAddress,preservePlus:editing.preservePlus,whitelistMode:editing.whitelistMode ?? 'default',requireSignature:editing.requireSignature ?? false}:EMPTY_FORM} onCancel={()=>setFormMode(null)} onSave={save}/></section></div>}
+		<div className={styles.accountLinks}><Link className={styles.iconLink} to="/account/whitelist">Manage sender whitelists <ArrowRight size={17} aria-hidden="true"/></Link></div>
+		{formMode&&<div className={styles.modalBackdrop} role="presentation" onMouseDown={(event)=>{if(event.currentTarget===event.target)setFormMode(null);}}><section className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="redirection-form-title"><h2 id="redirection-form-title">Edit alias</h2><p>Changes apply immediately and do not affect your paid expiry.</p><RedirectionForm key={formMode} editing busy={busy} whitelists={whitelists} initial={editing?{sourceAddress:editing.sourceAddress,destinationAddress:editing.destinationAddress,preservePlus:editing.preservePlus,whitelistMode:editing.whitelistMode ?? 'default',whitelistId:editing.whitelistId,requireSignature:editing.requireSignature ?? false}:EMPTY_FORM} onCancel={()=>setFormMode(null)} onSave={save}/></section></div>}
 	</div></main>;
 }
 

@@ -24,16 +24,15 @@ A matching sender is forwarded before the encryption or alias signature check, a
 
 ## Manage your custom whitelist
 
-In the **Custom whitelist** section of your account:
+On the [Custom whitelist page](/account/whitelist), create or select a named list, then:
 
 1. Choose **Email address** or **Regex pattern**.
 2. Enter an address, such as `codes@example.com`, or an email pattern.
-3. For a regex, also enter a valid example email address that the pattern should match.
-4. Click **Add whitelist entry**. Use **Remove** beside an entry to delete it.
+3. Click **Add whitelist entry**. Use **Remove** beside an entry to delete it.
 
-You can save up to **100 entries per user**, counting both email addresses and regex patterns. Changes apply to all your aliases using Custom mode. An empty custom list grants no exceptions. Switching an alias to Default or Off does not delete your custom entries.
+You can create up to **10 lists per account**. Each list holds up to **100 entries**, including up to **10 regex patterns**. Select a list for each alias using Custom mode. Changes to a list apply to every alias selecting it. An empty list grants no exceptions. Switching an alias to Default or Off does not delete its lists or entries. A list in use by an alias cannot be deleted until you switch that alias to another list or mode.
 
-Custom regex patterns must contain `@`, use supported RE2 syntax, and match the entire envelope sender. Matching ignores letter case. When adding a pattern, you must provide a valid example email address that it matches in full. Patterns may be entered directly or as `/pattern/` or `/pattern/i`. Other flags, lookaround, and backreferences are not supported. Entries are limited to 512 characters; plain email addresses are limited to 254.
+Custom regex patterns must contain `@`, use supported RE2 syntax, and match the entire envelope sender. Matching ignores letter case. Patterns may be entered directly or as `/pattern/` or `/pattern/i`. Other flags, lookaround, and backreferences are not supported. Entries are limited to 512 characters; plain email addresses are limited to 254. See the [accepted regex rules](./whitelist-regex.md), or open [regex101 in Golang mode](https://regex101.com/?flavor=golang) to develop a pattern.
 
 ## Examples of built-in senders
 

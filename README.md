@@ -74,15 +74,15 @@ The inbound email worker checks the format and checksum of an optional `X-Coreid
 
 ### Sender whitelist preference
 
-Each redirection offers **Default whitelist**, **Off**, and **Custom** modes for onboarding and provider verification codes. Custom mode uses only its owner's list, managed in the account area. The public list and behavior are documented in [Whitelisted senders](docs/guide/whitelisted-senders.md).
+Each redirection offers **Default whitelist**, **Off**, and **Custom** modes for onboarding and provider verification codes. Custom mode selects one of its owner's named lists, managed in the account area. The public list and behavior are documented in [Whitelisted senders](docs/guide/whitelisted-senders.md).
 
-The initial schema sets `whitelistMode` to `default` and includes the per-user `user_whitelist` table and a database trigger enforcing a maximum of 100 entries, including concurrent inserts.
+Migration `0002_named_whitelists.sql` adds up to 10 lists per account and up to 100 entries, including 10 regex patterns, per list. Existing custom entries and alias selections are migrated into **My whitelist**; extra regex patterns are preserved in additional imported lists.
 
 Each alias has a `requireSignature` setting that defaults to `false`. Owners can change it in the redirection form; omitted API updates preserve the saved value. The inbound worker rejects unsigned messages for aliases that require a signature, except whitelisted senders. Its check detects signature structure but does not cryptographically verify the sender's key.
 
-The redirection API accepts `whitelistMode: "default" | "off" | "custom"`. Omitting it on creation defaults to `default`; omitting it on update preserves the saved mode. The legacy `allowWhitelist` boolean remains supported for older clients. Authenticated `GET /api/whitelist`, `POST /api/whitelist`, and `DELETE /api/whitelist/:id` list, add, and remove entries belonging to the current user. Add requests contain `kind` (`email` or `regex`), `value`, and, for regex entries, a valid matching `sampleAddress`. User IDs come from the session, never the request body.
+The redirection API accepts `whitelistMode: "default" | "off" | "custom"` and requires an owned `whitelistId` for Custom mode. Omitting the mode on creation defaults to `default`; omitting it on update preserves the saved mode. The legacy `allowWhitelist` boolean remains supported for older clients. Authenticated `/api/whitelists` lists and creates named lists; `/api/whitelists/:id` renames and deletes them; `/api/whitelists/:id/entries` lists and adds entries; `/api/whitelists/:id/entries/:entryId` deletes entries. Add requests contain `kind` (`email` or `regex`) and `value`. User IDs come from the session, never the request body.
 
-Patterns use RE2JS for full-address, case-insensitive matching. The API validates syntax and requires an email-shaped example matching each regex. Run `node --test test/redirection-whitelist.test.mjs` to check the initial schema, modes, validation, ownership, and entry limits against isolated SQLite.
+Patterns use RE2JS for full-address, case-insensitive matching. The form and API validate syntax and cap the compiled program at 128 instructions; the inbound worker enforces the same limit for stored patterns. Run `node --test test/redirection-whitelist.test.mjs` to check the migrations, modes, validation, ownership, and limits against isolated SQLite.
 
 ### Alias restrictions and expiry notifications
 

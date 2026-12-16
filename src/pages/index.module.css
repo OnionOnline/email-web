@@ -38,9 +38,9 @@
 .sectionIntro { display:grid; grid-template-columns:.7fr 1.2fr 1fr; gap:2rem; align-items:end; margin-bottom:3.5rem; }
 .sectionIntro h2,.flowHeading h2,.transparencyCard h2,.ctaCard h2 { margin:0; font-size:clamp(2.3rem,4vw,4rem); letter-spacing:-.045em; line-height:1.04; }
 .sectionIntro p:last-child,.flowHeading>p,.transparencyCopy,.ctaCard>div>p:last-child { color:var(--muted); line-height:1.7; }
-.benefitGrid { display:grid; grid-template-columns:repeat(3,1fr); border-top:1px solid rgba(23,33,27,.14); }
+.benefitGrid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border-top:1px solid rgba(23,33,27,.14); }
 .benefitCard { min-height:21rem; padding:2rem; border-bottom:1px solid rgba(23,33,27,.14); }
-.benefitCard+.benefitCard { border-left:1px solid rgba(23,33,27,.14); }
+.benefitCard:not(:first-child) { border-left:1px solid rgba(23,33,27,.14); }
 .benefitCard>span,.flowNumber { font-family:var(--ifm-font-family-monospace); color:var(--red); font-size:.72rem; }
 .flowNumber { padding-top:.3rem; }
 .benefitCard h3 { margin:6rem 0 1rem; font-size:1.45rem; letter-spacing:-.02em; }
@@ -67,8 +67,8 @@
 .quote footer { margin-top:1.5rem; color:var(--muted); font-size:.9rem; }
 .quote cite { font-weight:inherit; }
 
-@media(max-width:996px){.hero{padding:5rem 0}.heroGrid,.flowLayout,.transparencyCard{grid-template-columns:1fr}.gatewayCard{max-width:36rem}.sectionIntro{grid-template-columns:1fr 1fr}.sectionIntro .kicker{grid-column:1/-1}.flowHeading{position:static}.ctaCard{grid-template-columns:auto 1fr}.ctaCard .lightAction{grid-column:1/-1}}
-@media(max-width:680px){.hero{padding:3.8rem 0}.heroCopy h1{font-size:clamp(3rem,15vw,4.7rem)}.heroGrid{gap:3rem}.sectionIntro,.benefitGrid,.transparencyCard{grid-template-columns:1fr}.benefitCard{min-height:auto;padding:2rem 0}.benefitCard+.benefitCard{border-left:0}.benefitCard h3{margin-top:3rem}.benefitsSection,.flowSection,.transparencySection,.ctaSection{padding:4.5rem 0}.quoteSection{padding-bottom:4.5rem}.routePoint small{display:none}.onionMark{width:4.2rem;height:4.2rem}.ctaCard{grid-template-columns:1fr}.ctaLogo{width:3.5rem;height:3.5rem}}
+@media(max-width:996px){.hero{padding:5rem 0}.heroGrid,.flowLayout,.transparencyCard{grid-template-columns:1fr}.gatewayCard{max-width:36rem}.sectionIntro{grid-template-columns:1fr 1fr}.sectionIntro .kicker{grid-column:1/-1}.benefitGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.benefitCard:nth-child(odd){border-left:0}.flowHeading{position:static}.ctaCard{grid-template-columns:auto 1fr}.ctaCard .lightAction{grid-column:1/-1}}
+@media(max-width:680px){.hero{padding:3.8rem 0}.heroCopy h1{font-size:clamp(3rem,15vw,4.7rem)}.heroGrid{gap:3rem}.sectionIntro,.benefitGrid,.transparencyCard{grid-template-columns:1fr}.benefitCard{min-height:auto;padding:2rem 0}.benefitCard:not(:first-child){border-left:0}.benefitCard h3{margin-top:3rem}.benefitsSection,.flowSection,.transparencySection,.ctaSection{padding:4.5rem 0}.quoteSection{padding-bottom:4.5rem}.routePoint small{display:none}.onionMark{width:4.2rem;height:4.2rem}.ctaCard{grid-template-columns:1fr}.ctaLogo{width:3.5rem;height:3.5rem}}
 [data-theme='dark'] .page{--ink:#eef4ef;--muted:#a9b6ad;--cream:#111b16;--paper:#0b120e;--green:#94d3ad;--red:#e95752;background:var(--paper)}
 [data-theme='dark'] .hero{background:radial-gradient(circle at 78% 18%,rgba(217,55,50,.15),transparent 26rem),#0b120e}
 [data-theme='dark'] .gatewayCard,[data-theme='dark'] .eyebrow,[data-theme='dark'] .secondaryAction,[data-theme='dark'] .onionMark{background:rgba(19,31,24,.9)}

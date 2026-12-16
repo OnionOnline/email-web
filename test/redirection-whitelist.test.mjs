@@ -10,12 +10,16 @@ import {transformSync} from 'esbuild';
 const source = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8').replace(/^import .*;$/gm, '');
 const code = transformSync(source.replace('export default {', 'const worker = {'), {loader: 'ts'}).code;
 const context = vm.createContext({Response, Request, crypto, URL, RE2JS, Error, paymentSettings: () => ({stripe: true, corepay: true, coreport: true, gatepay: true})});
+const validatorSource = readFileSync(new URL('../src/lib/whitelist-regex.ts', import.meta.url), 'utf8').replace(/^import .*;$/gm, '').replace(/^export /gm, '');
+vm.runInContext(transformSync(validatorSource, {loader: 'ts'}).code, context);
 vm.runInContext(code, context);
 
 function setup() {
 	const db = new DatabaseSync(':memory:');
 	db.exec(readFileSync(new URL('../migrations/0001_portal_initial.sql', import.meta.url), 'utf8'));
+	db.exec(readFileSync(new URL('../migrations/0002_named_whitelists.sql', import.meta.url), 'utf8'));
 	db.exec("INSERT INTO user (id, name, email, createdAt, updatedAt) VALUES ('owner', 'Owner', 'owner@example.com', 0, 0)");
+	db.exec("INSERT INTO sender_whitelist (id, userId, name, createdAt) VALUES ('list-owner', 'owner', 'Main', 0)");
 	db.exec("INSERT INTO email_redirection (id, userId, sourceAddress, destinationAddress, createdAt, updatedAt) VALUES ('existing', 'owner', 'existing@onion.email', 'private@example.com', 0, 0)");
 	const env = {DB: {prepare(sql) {return {bind(...args) {return {
 		async run() {return {meta: {changes: Number(db.prepare(sql).run(...args).changes)}};},
@@ -122,18 +126,21 @@ test('invalid preference types are rejected on create and update', async () => {
 	} finally {db.close();}
 });
 
-const entryRequest = body => new Request('https://onion.email/api/whitelist', {method: 'POST', body: JSON.stringify(body)});
+const entryRequest = body => new Request('https://onion.email/api/whitelists/list-owner/entries', {method: 'POST', body: JSON.stringify(body)});
 
 test('all three modes round-trip and invalid modes are rejected', async () => {
 	const {db, env} = setup();
 	try {
 		for (const whitelistMode of ['default', 'off', 'custom']) {
-			const response = await context.updateRedirection(request({whitelistMode}), 'owner', 'existing', env);
+			const response = await context.updateRedirection(request({whitelistMode,whitelistId:whitelistMode==='custom'?'list-owner':null}), 'owner', 'existing', env);
 			assert.equal(response.status, 200);
 			assert.equal((await response.json()).redirection.whitelistMode, whitelistMode);
 		}
 		const response = await context.updateRedirection(request({}), 'owner', 'existing', env);
-		assert.equal((await response.json()).redirection.whitelistMode, 'custom');
+		const {redirection} = await response.json();
+		assert.equal(redirection.whitelistMode, 'custom');
+		assert.equal(redirection.whitelistId, 'list-owner');
+		assert.equal((await context.createRedirection(request({whitelistMode:'custom',whitelistId:'other-list'}), 'owner', env)).status, 400);
 		for (const whitelistMode of ['invalid', null, ['custom']]) assert.equal((await context.createRedirection(request({whitelistMode}), 'owner', env)).status, 400);
 	} finally {db.close();}
 });
@@ -142,51 +149,96 @@ test('custom entries are normalized, deduplicated and isolated by user', async (
 	const {db, env} = setup();
 	try {
 		db.exec("INSERT INTO user (id, name, email, createdAt, updatedAt) VALUES ('other', 'Other', 'other@example.com', 0, 0)");
-		const response = await context.addWhitelist(entryRequest({kind: 'email', value: ' Codes@Example.com '}), 'owner', env);
+		db.exec("INSERT INTO sender_whitelist (id, userId, name, createdAt) VALUES ('list-other', 'other', 'Main', 0)");
+		const response = await context.addWhitelistEntry(entryRequest({kind: 'email', value: ' Codes@Example.com '}), 'owner', 'list-owner', env);
 		assert.equal(response.status, 201);
 		const {entry} = await response.json();
 		assert.equal(entry.value, 'codes@example.com');
-		assert.equal((await context.addWhitelist(entryRequest({kind: 'email', value: 'codes@example.com'}), 'owner', env)).status, 409);
-		assert.equal((await (await context.listWhitelist('other', env)).json()).entries.length, 0);
-		assert.equal((await context.deleteWhitelist('other', entry.id, env)).status, 404);
-		assert.equal((await (await context.listWhitelist('owner', env)).json()).entries.length, 1);
-		assert.equal((await context.deleteWhitelist('owner', entry.id, env)).status, 204);
-		assert.equal((await (await context.listWhitelist('owner', env)).json()).entries.length, 0);
+		assert.equal((await context.addWhitelistEntry(entryRequest({kind: 'email', value: 'codes@example.com'}), 'owner', 'list-owner', env)).status, 409);
+		assert.equal((await context.listWhitelistEntries('other', 'list-owner', env)).status, 404);
+		assert.equal((await context.deleteWhitelistEntry('other', 'list-owner', entry.id, env)).status, 404);
+		assert.equal((await (await context.listWhitelistEntries('owner', 'list-owner', env)).json()).entries.length, 1);
+		assert.equal((await context.deleteWhitelistEntry('owner', 'list-owner', entry.id, env)).status, 204);
+		assert.equal((await (await context.listWhitelistEntries('owner', 'list-owner', env)).json()).entries.length, 0);
 	} finally {db.close();}
 });
 
-test('validates email addresses and full-email regex examples', async () => {
+test('validates email addresses and regex syntax without an example address', async () => {
 	const {db, env} = setup();
 	try {
-		const response = await context.addWhitelist(entryRequest({kind: 'regex', value: String.raw`/noreply\+[a-f0-9]+@am\.atlassian\.com/i`, sampleAddress: 'noreply+abc123@am.atlassian.com'}), 'owner', env);
+		const response = await context.addWhitelistEntry(entryRequest({kind: 'regex', value: String.raw`/noreply\+[a-f0-9]+@am\.atlassian\.com/i`}), 'owner', 'list-owner', env);
 		assert.equal(response.status, 201);
-		assert.equal((await response.json()).entry.value, String.raw`noreply\+[a-f0-9]+@am\.atlassian\.com`);
+		const {entry} = await response.json();
+		assert.equal(entry.value, String.raw`noreply\+[a-f0-9]+@am\.atlassian\.com`);
 		for (const body of [
 			{kind: 'email', value: 'not-an-email'},
 			{kind: 'email', value: '.codes@example.com'},
 			{kind: 'email', value: 'a..b@example.com'},
 			{kind: ['email'], value: 'codes@example.com'},
-			{kind: 'regex', value: '.*', sampleAddress: 'codes@example.com'},
-			{kind: 'regex', value: '[@example.com', sampleAddress: 'codes@example.com'},
-			{kind: 'regex', value: 'codes@example.com', sampleAddress: 'other@example.com'},
-			{kind: 'regex', value: 'codes@example.com', sampleAddress: 'not-email'},
-			{kind: 'regex', value: '(?=codes)codes@example.com', sampleAddress: 'codes@example.com'},
-			{kind: 'regex', value: '/codes@example.com/g', sampleAddress: 'codes@example.com'},
-		]) assert.equal((await context.addWhitelist(entryRequest(body), 'owner', env)).status, 400, JSON.stringify(body));
+			{kind: 'regex', value: '.*'},
+			{kind: 'regex', value: '[@example.com'},
+			{kind: 'regex', value: '(?=codes)codes@example.com'},
+			{kind: 'regex', value: '/codes@example.com/g'},
+			{kind: 'regex', value: 'a{300}@example.com'},
+			{kind: 'regex', value: 'codes\n@example.com'},
+		]) assert.equal((await context.addWhitelistEntry(entryRequest(body), 'owner', 'list-owner', env)).status, 400, JSON.stringify(body));
 	} finally {db.close();}
 });
 
-test('database enforces 100 entries per user and removal frees a slot', async () => {
+test('database enforces 100 entries per list and removal frees a slot', async () => {
 	const {db, env} = setup();
 	try {
 		db.exec("INSERT INTO user (id, name, email, createdAt, updatedAt) VALUES ('other', 'Other', 'other@example.com', 0, 0)");
-		for (let i = 0; i < 100; i++) assert.equal((await context.addWhitelist(entryRequest({kind: 'email', value: `code${i}@example.com`}), 'owner', env)).status, 201);
-		assert.equal((await context.addWhitelist(entryRequest({kind: 'email', value: 'overflow@example.com'}), 'owner', env)).status, 409);
-		assert.throws(()=>db.prepare("INSERT INTO user_whitelist VALUES ('bypass', 'owner', 'email', 'direct@example.com', NULL, 0)").run(), /WHITELIST_LIMIT/);
-		assert.equal((await context.addWhitelist(entryRequest({kind: 'email', value: 'overflow@example.com'}), 'other', env)).status, 201);
-		const id = db.prepare('SELECT id FROM user_whitelist WHERE userId = ? LIMIT 1').get('owner').id;
-		await context.deleteWhitelist('owner', id, env);
-		assert.equal((await context.addWhitelist(entryRequest({kind: 'email', value: 'new@example.com'}), 'owner', env)).status, 201);
+		for (let i = 0; i < 100; i++) assert.equal((await context.addWhitelistEntry(entryRequest({kind: 'email', value: `code${i}@example.com`}), 'owner', 'list-owner', env)).status, 201);
+		assert.equal((await context.addWhitelistEntry(entryRequest({kind: 'email', value: 'overflow@example.com'}), 'owner', 'list-owner', env)).status, 409);
+		assert.throws(()=>db.prepare("INSERT INTO sender_whitelist_entry VALUES ('bypass', 'list-owner', 'owner', 'email', 'direct@example.com', 0)").run(), /WHITELIST_LIMIT/);
+		const id = db.prepare('SELECT id FROM sender_whitelist_entry WHERE userId = ? LIMIT 1').get('owner').id;
+		await context.deleteWhitelistEntry('owner', 'list-owner', id, env);
+		assert.equal((await context.addWhitelistEntry(entryRequest({kind: 'email', value: 'new@example.com'}), 'owner', 'list-owner', env)).status, 201);
+	} finally {db.close();}
+});
+
+test('limits each account to 10 lists and each list to 10 regex patterns', async () => {
+	const {db,env}=setup();
+	try {
+		const listRequest=name=>new Request('https://onion.email/api/whitelists',{method:'POST',body:JSON.stringify({name})});
+		for(let i=1;i<10;i++) assert.equal((await context.createWhitelist(listRequest(`List ${i}`),'owner',env)).status,201);
+		assert.equal((await context.createWhitelist(listRequest('Overflow'),'owner',env)).status,409);
+		assert.throws(()=>db.prepare("INSERT INTO sender_whitelist VALUES ('extra','owner','Extra',0)").run(),/WHITELIST_LIST_LIMIT/);
+		for(let i=0;i<10;i++) assert.equal((await context.addWhitelistEntry(entryRequest({kind:'regex',value:`codes${i}@example.com`}), 'owner','list-owner',env)).status,201);
+		assert.equal((await context.addWhitelistEntry(entryRequest({kind:'regex',value:'overflow@example.com'}), 'owner','list-owner',env)).status,409);
+		assert.throws(()=>db.prepare("INSERT INTO sender_whitelist_entry VALUES ('extra','list-owner','owner','regex','extra@example.com',0)").run(),/WHITELIST_REGEX_LIMIT/);
+		assert.equal((await context.addWhitelistEntry(entryRequest({kind:'regex',value:'overflow@example.com'}), 'owner',db.prepare("SELECT id FROM sender_whitelist WHERE name = 'List 1'").get().id,env)).status,201);
+	} finally {db.close();}
+});
+
+test('selected whitelist must belong to the alias owner and cannot be deleted while in use', async () => {
+	const {db,env}=setup();
+	try {
+		db.exec("INSERT INTO user (id,name,email,createdAt,updatedAt) VALUES ('other','Other','other@example.com',0,0)");
+		db.exec("INSERT INTO sender_whitelist (id,userId,name,createdAt) VALUES ('other-list','other','Other',0)");
+		assert.equal((await context.updateRedirection(request({whitelistMode:'custom',whitelistId:'other-list'}),'owner','existing',env)).status,400);
+		assert.equal((await context.updateRedirection(request({whitelistMode:'custom',whitelistId:'list-owner'}),'owner','existing',env)).status,200);
+		assert.equal((await context.deleteWhitelist('owner','list-owner',env)).status,409);
+		assert.equal((await context.updateRedirection(request({whitelistMode:'default'}),'owner','existing',env)).status,200);
+		assert.equal((await context.deleteWhitelist('owner','list-owner',env)).status,204);
+	} finally {db.close();}
+});
+
+test('migration assigns existing custom aliases and entries to a named list', () => {
+	const db=new DatabaseSync(':memory:');
+	try {
+		db.exec(readFileSync(new URL('../migrations/0001_portal_initial.sql',import.meta.url),'utf8'));
+		db.exec("INSERT INTO user (id,name,email,createdAt,updatedAt) VALUES ('owner','Owner','owner@example.com',0,0)");
+		db.exec("INSERT INTO user_whitelist (id,userId,kind,value,createdAt) VALUES ('old-entry','owner','email','codes@example.com',0)");
+		for(let i=0;i<11;i++) db.prepare('INSERT INTO user_whitelist (id,userId,kind,value,createdAt) VALUES (?,?,?,?,?)').run(`regex-${i}`,'owner','regex',`codes${i}@example.com`,i);
+		db.exec("INSERT INTO email_redirection (id,userId,sourceAddress,destinationAddress,whitelistMode,createdAt,updatedAt) VALUES ('old-alias','owner','old@onion.email','private@example.com','custom',0,0)");
+		db.exec(readFileSync(new URL('../migrations/0002_named_whitelists.sql',import.meta.url),'utf8'));
+		assert.equal(db.prepare("SELECT whitelistId FROM email_redirection WHERE id='old-alias'").get().whitelistId,'legacy:owner');
+		assert.equal(db.prepare("SELECT name FROM sender_whitelist WHERE id='legacy:owner'").get().name,'My whitelist');
+		assert.equal(db.prepare("SELECT value FROM sender_whitelist_entry WHERE id='old-entry'").get().value,'codes@example.com');
+		assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sender_whitelist_entry WHERE kind='regex'").get().n,11);
+		assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sender_whitelist WHERE userId='owner'").get().n,2);
 	} finally {db.close();}
 });
 
