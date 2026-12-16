@@ -90,10 +90,8 @@ const config: Config = {
 			to: '/pricing',
 		},
 		{
-			label: 'Sign in',
-			to: '/login',
+			type: 'custom-account',
 			position: 'right',
-			className: 'navbar-sign-in-button',
 		},
       ],
     },
