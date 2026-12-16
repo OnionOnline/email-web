@@ -11,7 +11,7 @@ hide_title: true
 		<h1>One public address.<br />Your private inbox stays private.</h1>
 		<p>Onion Email gives you an <strong>@onion.email</strong> alias to share publicly. It checks incoming messages against your alias settings and forwards accepted mail to the address you already use.</p>
 		<div className="intro-actions">
-			<a className="intro-action-primary" href="/account">Create an alias <span aria-hidden="true">↗</span></a>
+			<a className="intro-action-primary" href="/account/order">Create an alias <span aria-hidden="true">↗</span></a>
 			<a className="intro-action-secondary" href="/docs/send">How to send encrypted mail <span aria-hidden="true">↗</span></a>
 		</div>
 	</div>
