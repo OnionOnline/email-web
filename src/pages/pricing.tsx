@@ -1,6 +1,8 @@
 import React from 'react';
+import BrowserOnly from '@docusaurus/BrowserOnly';
 import Link from '@docusaurus/Link';
 import Layout from '@theme/Layout';
+import {authClient, getAuthUser} from '../lib/auth-client';
 import styles from './pricing.module.css';
 
 const examples = [
@@ -8,6 +10,13 @@ const examples = [
 	{aliases: '3 aliases', total: '$30 / month'},
 	{aliases: '5 aliases', total: '$50 / month'},
 ];
+
+function PricingAction(): React.JSX.Element {
+	const {data, isPending} = authClient.useSession();
+	const user = getAuthUser(data);
+	if (isPending) return <span className={`${styles.action} ${styles.actionPending}`} aria-label="Checking account">Create an alias <span aria-hidden="true">↗</span></span>;
+	return <Link className={styles.action} to={user && !user.isAnonymous ? '/account/order' : '/login'}>Create an alias <span aria-hidden="true">↗</span></Link>;
+}
 
 export default function Pricing(): React.JSX.Element {
 	return (
@@ -29,7 +38,7 @@ export default function Pricing(): React.JSX.Element {
 								<li>Optional + tags, such as name+shopping@onion.email</li>
 								<li>Choose whether to require an email signature</li>
 							</ul>
-							<Link className={styles.action} to="/login">Create an alias <span aria-hidden="true">↗</span></Link>
+							<BrowserOnly fallback={<span className={`${styles.action} ${styles.actionPending}`} aria-label="Checking account">Create an alias <span aria-hidden="true">↗</span></span>}>{() => <PricingAction/>}</BrowserOnly>
 						</article>
 					</div>
 				</section>

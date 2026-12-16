@@ -11,6 +11,10 @@
 .controls button { min-height:2.8rem; padding:.65rem 1rem; border:0; border-radius:.45rem; background:#d93732; color:#fff; font:inherit; font-weight:700; cursor:pointer; }
 .controls button:disabled,.actions button:disabled { opacity:.5; cursor:not-allowed; }
 .form small { color:#657169; }
+.savedAddress { display:grid; gap:.4rem; max-width:35rem; margin-top:1.5rem; }
+.savedAddress span { font-size:.8rem; font-weight:700; }
+.savedAddress strong { display:block; min-height:2.8rem; padding:.7rem .8rem; border:1px solid #d5e0d7; border-radius:.45rem; background:#f4f7f3; font-weight:600; overflow-wrap:anywhere; }
+.savedAddress small { color:#657169; }
 .warning { max-width:42rem; margin:1.3rem 0 0; padding:.8rem 1rem; border:1px solid #e6d3ad; border-radius:.5rem; background:#fff9ed; color:#735018; font-size:.88rem; line-height:1.55; }
 .actions { display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; max-width:42rem; margin-top:1.5rem; padding-top:1rem; border-top:1px solid #d5e0d7; }
 .actions button,.backLink { display:inline-flex; align-items:center; justify-content:center; gap:.45rem; min-height:2.5rem; padding:.45rem .7rem; border-radius:.45rem; font:inherit; font-weight:700; cursor:pointer; text-decoration:none; }
@@ -26,8 +30,9 @@
 .status button:hover { background:rgba(36,93,59,.1); }
 [data-theme='dark'] .card { border-color:#405346; background:#132018; color:#eef4ef; }
 [data-theme='dark'] .icon { background:#264532; color:#d0e8d6; }
-[data-theme='dark'] .heading p,[data-theme='dark'] .form small,[data-theme='dark'] .loading { color:#b1c0b5; }
+[data-theme='dark'] .heading p,[data-theme='dark'] .form small,[data-theme='dark'] .savedAddress small,[data-theme='dark'] .loading { color:#b1c0b5; }
 [data-theme='dark'] .controls input { border-color:#405346; background:#18251e; color:#eef4ef; }
+[data-theme='dark'] .savedAddress strong { border-color:#405346; background:#18251e; color:#eef4ef; }
 [data-theme='dark'] .warning { border-color:#6b5636; background:#2b2419; color:#e4bd8a; }
 [data-theme='dark'] .actions { border-color:#405346; }
 [data-theme='dark'] .removeButton { border-color:#914d47; color:#ff9892; }
