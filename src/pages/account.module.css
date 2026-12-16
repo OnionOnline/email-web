@@ -41,7 +41,7 @@
 .whitelist { max-width:72rem; padding:clamp(1.25rem,3vw,2rem); border:1px solid rgba(23,33,27,.13); border-radius:.8rem; background:white; }
 .whitelist h2 { margin-bottom:.65rem; }
 .whitelist>p { max-width:65rem; }
-.listForm { display:flex; align-items:end; gap:.75rem; flex-wrap:wrap; padding:1rem 0; border-top:1px solid #d8e0d9; }
+.listForm { display:flex; align-items:center; gap:.75rem; flex-wrap:wrap; padding:1rem 0; border-top:1px solid #d8e0d9; }
 .listForm label,.listToolbar label { display:grid; gap:.35rem; min-width:min(100%,14rem); font-size:.8rem; font-weight:700; }
 .listForm input,.listToolbar input,.listToolbar select { min-height:2.8rem; padding:.6rem .7rem; border:1px solid #b7c7bc; border-radius:.45rem; background:#fff; color:#17211b; font:inherit; }
 .listForm small { color:#657169; }
@@ -54,6 +54,15 @@
 .renameForm input { min-height:2.8rem; padding:.6rem .7rem; border:1px solid #b7c7bc; border-radius:.45rem; background:#fff; color:#17211b; font:inherit; }
 .listToolbar select { cursor:context-menu; }
 .listToolbar .danger { display:inline-flex; align-items:center; gap:.4rem; min-height:2.8rem; padding:.6rem .7rem; border:1px solid #d6aaa6; border-radius:.45rem; background:transparent; color:#b42318; font:inherit; font-weight:700; cursor:pointer; }
+.confirmBackdrop { position:fixed; z-index:1100; inset:0; display:grid; place-items:center; padding:1rem; background:rgba(9,17,12,.72); }
+.confirmDialog { width:min(100%,29rem); padding:1.75rem; border:1px solid #d8e0d9; border-radius:.85rem; background:#fffdf8; color:#17211b; box-shadow:0 2rem 6rem rgba(0,0,0,.32); }
+.confirmIcon { display:grid; width:2.7rem; height:2.7rem; place-items:center; margin-bottom:1rem; border-radius:.6rem; background:#fff0ee; color:#b42318; }
+.confirmDialog h3 { margin:0 0 .7rem; font-size:1.45rem; }
+.confirmDialog p { margin:0; color:#536159; line-height:1.55; overflow-wrap:anywhere; }
+.confirmDialog p strong { color:#17211b; }
+.confirmActions { display:flex; justify-content:flex-end; gap:.6rem; flex-wrap:wrap; margin-top:1.5rem; }
+.confirmDelete { display:inline-flex; align-items:center; justify-content:center; gap:.45rem; min-height:2.8rem; padding:.7rem 1rem; border:1px solid #b42318; border-radius:.5rem; background:#b42318; color:#fff; font:inherit; font-weight:750; cursor:pointer; }
+.confirmDelete:disabled { opacity:.5; cursor:not-allowed; }
 .tableCard { max-width:100%; margin-top:1.5rem; overflow:hidden; border:1px solid #d8e0d9; border-radius:.7rem; background:#fff; }
 .tableScroll { max-width:100%; overflow-x:auto; }
 .whitelistTable { width:100%; min-width:34rem; margin:0; border-collapse:collapse; }
@@ -85,6 +94,10 @@
 [data-theme='dark'] .renameForm { border-color:#405346; background:#1b2a20; }
 [data-theme='dark'] .renameForm input { border-color:#405346; background:#18251e; color:#eef4ef; }
 [data-theme='dark'] .listToolbar .danger { border-color:#914d47; color:#ff9892; }
+[data-theme='dark'] .confirmDialog { border-color:#405346; background:#132018; color:#eef4ef; }
+[data-theme='dark'] .confirmIcon { background:#44231f; color:#ff9892; }
+[data-theme='dark'] .confirmDialog p { color:#b1c0b5; }
+[data-theme='dark'] .confirmDialog p strong { color:#eef4ef; }
 [data-theme='dark'] .orderCard { border-color:#405346; background:#132018; }
 [data-theme='dark'] .orderCard>p { color:#b1c0b5; }
 [data-theme='dark'] .regexHelp p { color:#b1c0b5; }

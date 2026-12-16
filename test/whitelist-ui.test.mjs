@@ -110,3 +110,26 @@ test('a list with 10 regex entries still accepts email entries', async () => {
 	rendered=nodes(ui.render('CustomWhitelist'));
 	assert.equal(rendered.filter(node=>node.type==='button'&&node.props.type==='submit')[1].props.disabled,false);
 });
+
+test('deleting the last list uses the in-page dialog and clears the selected list', async () => {
+	const requests=[];
+	const ui=harness(async (url,init)=>{
+		requests.push({url,init});
+		if(url==='/api/whitelists')return Response.json({lists:[{id:'main-list',name:'main'}]});
+		if(init?.method==='DELETE')return new Response(null,{status:204});
+		return Response.json({entries:[]});
+	});
+	ui.render('CustomWhitelist');await settle();await settle();
+	let rendered=nodes(ui.render('CustomWhitelist'));
+	rendered.find(node=>node.type==='button'&&node.children.includes('Delete list')).props.onClick();
+	rendered=nodes(ui.render('CustomWhitelist'));
+	assert.ok(rendered.find(node=>node.props?.role==='dialog'));
+	assert.equal(requests.length,2);
+	rendered.find(node=>node.type==='button'&&node.children.includes('Delete whitelist')).props.onClick();
+	await settle();
+	rendered=nodes(ui.render('CustomWhitelist'));
+	assert.equal(requests[2].init.method,'DELETE');
+	assert.equal(rendered.some(node=>node.props?.role==='dialog'),false);
+	assert.equal(rendered.some(node=>node.type==='select'&&node.props.value==='main-list'),false);
+	assert.equal(rendered.some(node=>node.props?.role==='alert'),false);
+});
