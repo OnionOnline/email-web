@@ -95,59 +95,6 @@ const config: Config = {
 		},
       ],
     },
-    footer: {
-      style: 'dark',
-      logo: {
-        alt: 'Onion Email',
-        src: 'img/logo.svg',
-      },
-      links: [
-        {
-          title: 'Information',
-          items: [
-            {
-              label: 'Information',
-              to: '/docs/intro',
-            },
-            {
-              label: 'How to send e-mail?',
-              to: '/docs/send',
-            },
-			{
-				label: 'Pricing',
-				to: '/pricing',
-			},
-          ],
-        },
-        {
-          title: 'Contact',
-          items: [
-            {
-              label: 'Contact',
-              href: 'mailto:contact@onion.email?key=https%3A%2F%2Fkeys.openpgp.org%2Fvks%2Fv1%2Fby-fingerprint%2FF670A2D3626AB878A46D7AA8879FF4E05B438A11',
-            },
-            {
-              label: 'Sales',
-              href: 'mailto:sales@onion.email?key=https%3A%2F%2Fkeys.openpgp.org%2Fvks%2Fv1%2Fby-fingerprint%2FF670A2D3626AB878A46D7AA8879FF4E05B438A11',
-            },
-            {
-              label: 'Our GPG key',
-              to: '/docs/gpg-key',
-            },
-          ],
-        },
-        {
-          title: 'More',
-          items: [
-            {
-              label: 'GitHub',
-              href: 'https://github.com/OnionOnline',
-            },
-          ],
-        },
-      ],
-      copyright: `2023-${new Date().getFullYear()} Onion Email`,
-    },
     prism: {
       theme: prismThemes.github,
       darkTheme: prismThemes.dracula,
