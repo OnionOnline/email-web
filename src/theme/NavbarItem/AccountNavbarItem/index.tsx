@@ -18,7 +18,7 @@ function AccountMenu(): React.JSX.Element {
 	}, []);
 	if (isPending) return <span className={styles.placeholder} aria-label="Checking session"/>;
 	if (!user || user.isAnonymous) return <Link className="navbar__link navbar-sign-in-button" to="/login">Sign in</Link>;
-	const identity = user.coreId ?? user.id;
+	const identity = (user.coreId ?? user.id).toLowerCase();
 	const shortId = user.coreId ? `${user.coreId.slice(0, 6)}…${user.coreId.slice(-4)}` : 'Account';
 	return <details className={styles.menu} ref={menu}>
 		<summary aria-label={`Account menu, ${shortId}`}><img src={blo(identity, {size: 40})} alt="" width="32" height="32"/><span>{shortId}</span><span className={styles.chevron} aria-hidden="true">⌄</span></summary>
