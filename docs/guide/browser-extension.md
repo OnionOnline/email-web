@@ -7,17 +7,16 @@ sidebar_position: 4
 
 The [Onion Email browser extension](https://github.com/OnionOnline/extension) encrypts message bodies in supported webmail pages and offers to decrypt OpenPGP messages found on HTTPS pages. It uses **GnuPG installed on your computer** through a browser native messaging host. The extension does not keep a browser-based private keyring.
 
-The extension currently needs to be built and loaded from its source repository. It is not a one-click store installation. The [supported webmail table](/docs/guide/webmail-providers) lists matched providers and indicates which integrations use shared, unverified page detection.
+Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/onion-email/pbjpjkbpnblpmknhjdejbphnkmfngnfg) or [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/onion-email/). The [installation page](/extension) explains the first steps. The [supported webmail table](/docs/guide/webmail-providers) lists matched providers and their available actions.
 
 ## Install and connect GnuPG
 
-1. Install GnuPG, Python 3, and Node.js. Confirm that `gpg --version` and `gpg --list-secret-keys` work in Terminal or PowerShell. Create or import your own key pair if you want to decrypt messages and keep a copy of sent ciphertext.
-2. Download or clone the [extension source](https://github.com/OnionOnline/extension). In that directory, run `npm install --no-package-lock`, then `npm run build` for Chrome, Chromium, or Edge. For Firefox, run `npm run build:firefox` instead.
-3. In a Chromium browser, open its extensions page, enable Developer mode, choose **Load unpacked**, and select `.output/chrome-mv3`. In Firefox 140 or newer, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on**, and select the manifest in `.output/firefox-mv2`. Firefox's temporary add-on must be loaded again after a browser restart.
-4. Open the Onion Email extension’s **Settings**. If the GnuPG bridge is unavailable, choose your browser and copy the setup command shown there. Paste it into Terminal or PowerShell. The command downloads the bridge installer, places the host in a stable user directory, and removes the temporary download. Git is not required for this step.
-5. Restart the browser and select **Refresh keys** in Settings. Choose your default local key if you have more than one. The popup shows the identity used when encrypting.
+1. Install Onion Email from the [Chrome Web Store](https://chromewebstore.google.com/detail/onion-email/pbjpjkbpnblpmknhjdejbphnkmfngnfg) for Chrome or a compatible Chromium browser, or from [Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/onion-email/) for desktop Firefox.
+2. Install GnuPG and Python 3 on the same computer. Confirm that `gpg --version` and `gpg --list-secret-keys` work in Terminal or PowerShell. Create or import a key pair if you want to decrypt messages or keep a copy of sent ciphertext.
+3. Open the extension’s **Settings**, choose your browser, and copy the local client setup command shown there. Paste it into Terminal or PowerShell. The command downloads the bridge installer and registers it for that browser; Git is not required.
+4. Restart the browser and select **Refresh keys** in Settings. Choose your default local key if you have more than one. The popup shows the identity used when encrypting.
 
-The [bridge setup guide](https://github.com/OnionOnline/extension/blob/main/docs/native-host.md) has browser-specific commands and troubleshooting. The setup command contains your Chromium extension ID; use the ID shown in the copy you actually loaded. If your private key is in another PGP client, import it into GnuPG first. The extension runs GnuPG in RFC 4880 compatibility mode when encrypting; it does not run Broadcom PGP Command Line or Sequoia PGP directly.
+The [bridge setup guide](https://github.com/OnionOnline/extension/blob/main/docs/native-host.md) has browser-specific commands and troubleshooting. The setup command contains your Chromium extension ID; use the ID shown in your installed copy. If your private key is in another PGP client, import it into GnuPG first. The extension runs GnuPG in RFC 4880 compatibility mode when encrypting; it does not run Broadcom PGP Command Line or Sequoia PGP directly. Developers can also [build the extension from source](https://github.com/OnionOnline/extension#build-and-load).
 
 ## Encrypt an email in webmail
 
@@ -29,13 +28,11 @@ Settings controls public-key detection order. The default is **Local lookup → 
 
 When the extension recognizes an unencrypted draft to `@onion.email`, it offers **Encrypt**, **Send anyway**, or Cancel before a detected Send action. **Send anyway** may still be declined by the Onion Email gateway. The warning depends on the webmail page controls and can be bypassed by an unrecognized shortcut or UI change; check the ciphertext yourself before sending.
 
-:::warning Signed messages
-The extension does not sign messages. If the recipient’s alias requires a visible signature, use a compatible mail client and verify its output against the [sending requirements](/docs/send#before-you-begin).
-:::
+The Send menu also offers **Sign message** and **Sign & Encrypt** where the composer exposes the required controls. Signing uses a matching private key from your local GnuPG keyring. Review the result against the recipient’s [sending requirements](/docs/send#before-you-begin).
 
 ## Decrypt a message on a page
 
-On an HTTPS page, the extension looks for an ASCII-armored `PGP MESSAGE` block and offers a **Decrypt** button beside it. The result opens in an extension viewer, not inside the website. You can also paste armored text into **Decrypt** in the popup. When GnuPG needs a passphrase, the extension asks for it; a password manager may offer to fill the password field. The passphrase is not saved by the extension.
+On an HTTPS page, the extension looks for an ASCII-armored `PGP MESSAGE` block and offers controls to show or hide decrypted text on the page. You can also paste armored text into **Decrypt Email** in the popup. When GnuPG needs a passphrase, the extension asks for it; a password manager may offer to fill the password field. The passphrase is not saved by the extension.
 
 ## Use a key provided by a website
 
@@ -61,4 +58,4 @@ Roundcube may redirect the link to a new draft URL. The extension captures `key=
 - **Recipient key not found:** Check the email address, try another configured key server, or ask the recipient for their public key. Verify its fingerprint before assigning it.
 - **Cannot decrypt:** Confirm that the message was encrypted to one of your local secret keys and enter the correct passphrase if asked.
 
-The extension handles armored message bodies. It does not encrypt attachments, support PGP/MIME, sign messages, or use provider APIs. Public-key lookups can reveal the searched recipient address to the WKD host, direct-key site, or key server contacted. See the [provider table](/docs/guide/webmail-providers) for host-specific coverage and limits.
+The extension handles armored message bodies. It does not encrypt attachments, support PGP/MIME, or use provider APIs. Public-key lookups can reveal the searched recipient address to the WKD host, direct-key site, or key server contacted. See the [provider table](/docs/guide/webmail-providers) for host-specific coverage and limits.

@@ -24,6 +24,7 @@
   "dependencies": {
     "@better-auth/passkey": "^1.7.30",
     "@blockchainhub/blo": "^1.2.7",
+    "@blockchainhub/ican": "^0.4.3",
     "@docusaurus/core": "^3.10.2",
     "@docusaurus/preset-classic": "^3.10.2",
     "@mdx-js/react": "^3.1.1",
@@ -31,6 +32,7 @@
     "better-auth-corepass-passkey": "^0.1.35",
     "better-connect": "^0.2.0",
     "jose": "^6.3.1",
+    "lucide-react": "^1.93.0",
     "prism-react-renderer": "^2.4.1",
     "qrcode.react": "^4.2.0",
     "re2js": "^2.11.0",

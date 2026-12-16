@@ -32,7 +32,7 @@ export default function Home(): React.JSX.Element {
 							<p className={styles.heroLead}>Onion Email puts a strict privacy layer in front of your inbox. It accepts OpenPGP/GPG-encrypted mail, declines plaintext, and keeps your real destination address out of public view.</p>
 							<div className={styles.actions}>
 								<Link className={styles.primaryAction} to="/docs/send">Send encrypted email <Arrow /></Link>
-								<Link className={styles.secondaryAction} to="/docs/guide/browser-extension">Install Extension</Link>
+								<Link className={styles.secondaryAction} to="/extension">Install Extension</Link>
 							</div>
 							<p className={styles.heroNote}>OpenPGP/GPG required · Browser Extension</p>
 						</div>
