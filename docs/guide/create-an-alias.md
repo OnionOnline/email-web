@@ -9,7 +9,7 @@ An Onion Email alias is a public receiving address that forwards accepted mail t
 ## Set up your address
 
 1. Sign in to your [Onion Email account](/account) and select **New redirection**.
-2. Choose an available, plain `@onion.email` address, such as `firstname.lastname@onion.email`. The alias itself cannot contain `+`. Operational names such as `admin` and `postmaster`, placeholders such as `name` and `username`, and pronouns such as `you`, `me`, and `their` are reserved and cannot be ordered.
+2. Choose an available, plain `@onion.email` address, such as `firstname.lastname@onion.email`. The alias itself cannot contain `+`. Operational names such as `admin`, `postmaster`, and `notifications`, placeholders such as `name` and `username`, and pronouns such as `you`, `me`, and `their` are reserved and cannot be ordered.
 3. Enter the plain destination address that should receive accepted mail. It cannot contain `+` and must be different from the alias.
 4. Choose whether to **Forward + addressing**, require an email signature, or use the **Default**, **Off**, or **Custom** [sender whitelist](whitelisted-senders.md). Signing is optional by default. A matching whitelisted sender bypasses the normal checks.
 5. Create the alias and complete Stripe Checkout for its $10 monthly subscription. A paid alias starts receiving mail when the first payment is confirmed. Sponsored aliases are active without payment. If you have remaining prepaid time from an earlier purchase, Stripe begins monthly charges after that time ends.

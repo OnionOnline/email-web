@@ -129,8 +129,16 @@ const RESERVED_LOCAL_PARTS = new Set([
 ]);
 const RESERVED_ADDRESS_WHITELIST = new Set(['info@onion.email']);
 
+function authOrigin(request: Request, configuredUrl?: string): string {
+	const requestUrl = new URL(request.url);
+	if (!configuredUrl) return requestUrl.origin;
+	const configuredOrigin = new URL(configuredUrl).origin;
+	const localDevelopment = requestUrl.hostname === 'localhost' || requestUrl.hostname === '127.0.0.1';
+	return configuredOrigin === requestUrl.origin || localDevelopment ? configuredOrigin : requestUrl.origin;
+}
+
 function createAuth(request: Request, env: AuthEnv) {
-	const origin = (env.BETTER_AUTH_URL || new URL(request.url).origin).replace(/\/$/, '');
+	const origin = authOrigin(request, env.BETTER_AUTH_URL);
 	// Connect requires a public HTTPS DNS origin without a port.
 	const connectEnabled = /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*$/.test(origin);
 	return betterAuth({
