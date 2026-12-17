@@ -27,9 +27,10 @@ const footerGroups: {title: string; items: FooterItem[]}[] = [
 		{label: 'Whitelist rules', to: '/docs/guide/whitelisted-senders'},
 		{label: 'Error codes', to: '/docs/guide/error-codes'},
 	]},
-	{title: 'Connect', items: [
+	{title: 'Contact', items: [
 		{label: 'Contact us', href: 'mailto:contact@onion.email?key=https%3A%2F%2Fkeys.openpgp.org%2Fvks%2Fv1%2Fby-fingerprint%2FF670A2D3626AB878A46D7AA8879FF4E05B438A11'},
 		{label: 'Sales', href: 'mailto:sales@onion.email?key=https%3A%2F%2Fkeys.openpgp.org%2Fvks%2Fv1%2Fby-fingerprint%2FF670A2D3626AB878A46D7AA8879FF4E05B438A11'},
+		{label: 'Referral links', to: '/referrals'},
 		{label: 'Our public GPG key', to: '/docs/gpg-key'},
 		{label: 'GitHub', href: 'https://github.com/OnionOnline', external: true},
 	]},

@@ -53,7 +53,7 @@ export function corepayCheckoutUrl(base: string, merchantCoreId: string, intentI
 	return url.href;
 }
 
-export function coreportCheckoutUrl(base: string, merchantCoreId: string, orderId: string, months: number, webhookUrl: string, returnUrl: string): string {
+export function coreportCheckoutUrl(base: string, merchantCoreId: string, orderId: string, months: number, webhookUrl: string, returnUrl: string, referrals: readonly string[] = []): string {
 	const url = new URL('/link', secureBaseUrl(base));
 	url.searchParams.set('id', merchantCoreId);
 	url.searchParams.set('amount', String(months * PRICE_PER_MONTH_CENTS / 100));
@@ -63,6 +63,7 @@ export function coreportCheckoutUrl(base: string, merchantCoreId: string, orderI
 	url.searchParams.set('wh', webhookUrl);
 	url.searchParams.set('wh-data', JSON.stringify({paymentOrderId: orderId}));
 	url.searchParams.set('rd', returnUrl);
+	if (referrals.length) url.searchParams.set('ref', referrals.join(','));
 	return url.href;
 }
 
