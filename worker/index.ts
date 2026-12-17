@@ -1,4 +1,5 @@
 import {validateWhitelistRegex} from '../src/lib/whitelist-regex';
+import {mergeReferrals, normalizeReferrals} from '../src/lib/referrals';
 import {betterAuth} from 'better-auth';
 import {anonymous} from 'better-auth/plugins';
 import {passkey} from '@better-auth/passkey';
@@ -407,8 +408,8 @@ async function createCorepaySubscription(request: Request, userId: string, id: s
 async function createOneTimePayment(request: Request, userId: string, id: string, env: AuthEnv): Promise<Response> {
 	if (request.headers.get('Origin') && request.headers.get('Origin') !== new URL(request.url).origin) return json({error: 'Invalid request origin.'}, 403);
 	if (!paymentSettings(env).coreport) return json({error: 'CorePort one-time payments are unavailable.'}, 503);
-	let body: {months?: unknown};
-	try { body = await request.json<{months?: unknown}>(); } catch { return json({error: 'Choose how many months to add.'}, 400); }
+	let body: {months?: unknown; referrals?: unknown};
+	try { body = await request.json<{months?: unknown; referrals?: unknown}>(); } catch { return json({error: 'Choose how many months to add.'}, 400); }
 	if (!Number.isInteger(body.months) || Number(body.months) < 1 || Number(body.months) > 24) return json({error: 'Choose between 1 and 24 months.'}, 400);
 	const months = Number(body.months);
 	const alias = await env.DB.prepare(`SELECT id, sourceAddress, sponsored FROM email_redirection WHERE id = ? AND userId = ?`).bind(id, userId).first<{id: string; sourceAddress: string; sponsored: number}>();
@@ -418,14 +419,51 @@ async function createOneTimePayment(request: Request, userId: string, id: string
 	if (alias.sponsored === 1) return json({error: 'Sponsored aliases do not need payment.'}, 400);
 	const recurring = await env.DB.prepare(`SELECT provider, status, cancelAtPeriodEnd FROM alias_subscription WHERE redirectionId = ?`).bind(id).first<{provider: string; status: string; cancelAtPeriodEnd: number}>();
 	if (recurring && recurring.cancelAtPeriodEnd !== 1 && !['canceled', 'incomplete_expired'].includes(recurring.status)) return json({error: 'Cancel the recurring subscription before buying one-time months.'}, 409);
+	if (body.referrals !== undefined) await insertAccountReferral(userId, body.referrals, env);
 	const now = Math.floor(Date.now() / 1000);
 	const orderId = crypto.randomUUID();
 	await env.DB.batch([
 		env.DB.prepare(`INSERT INTO redirection_payment (id, userId, days, months, amountCents, provider, status, createdAt) VALUES (?, ?, 0, ?, ?, 'coreport', 'pending', ?)`).bind(orderId, userId, months, months * PRICE_PER_MONTH_CENTS, now),
 		env.DB.prepare(`INSERT INTO redirection_payment_item (paymentId, redirectionId) VALUES (?, ?)`).bind(orderId, id),
 	]);
+	const referralRow = await env.DB.prepare('SELECT referrals FROM account_referral WHERE userId = ?').bind(userId).first<{referrals:string}>();
+	let referrals: string[] = [];
+	if (referralRow) {
+		try { referrals = normalizeReferrals(JSON.parse(referralRow.referrals)) ?? []; } catch { referrals = []; }
+	}
 	const origin = new URL(request.url).origin;
-	return json({checkoutUrl: coreportCheckoutUrl(env.COREPORT_BASE_URL || COREPORT_BASE_URL, env.COREPORT_MERCHANT_CORE_ID!, orderId, months, `${origin}/api/payments/coreport/webhook`, `${origin}/account?billing=success`), orderId}, 201);
+	return json({checkoutUrl: coreportCheckoutUrl(env.COREPORT_BASE_URL || COREPORT_BASE_URL, env.COREPORT_MERCHANT_CORE_ID!, orderId, months, `${origin}/api/payments/coreport/webhook`, `${origin}/account?billing=success`, referrals), orderId}, 201);
+}
+
+async function insertAccountReferral(userId: string, values: unknown, env: AuthEnv): Promise<boolean> {
+	const incoming = normalizeReferrals(values);
+	if (!incoming) return false;
+	for (let attempt = 0; attempt < 3; attempt++) {
+		const row = await env.DB.prepare('SELECT referrals FROM account_referral WHERE userId = ?').bind(userId).first<{referrals:string}>();
+		if (!row) {
+			const inserted = await env.DB.prepare('INSERT OR IGNORE INTO account_referral (userId, referrals, createdAt) VALUES (?, ?, ?)').bind(userId, JSON.stringify(incoming), Math.floor(Date.now() / 1000)).run();
+			if (inserted.meta.changes === 1) return true;
+			continue;
+		}
+		let existing: string[] | null = null;
+		try {existing = normalizeReferrals(JSON.parse(row.referrals));} catch {return false;}
+		if (!existing) return false;
+		const merged = mergeReferrals(existing, incoming);
+		if (!merged) return false;
+		const canonical = JSON.stringify(merged);
+		if (canonical === row.referrals) return true;
+		const updated = await env.DB.prepare('UPDATE account_referral SET referrals = ? WHERE userId = ? AND referrals = ?').bind(canonical, userId, row.referrals).run();
+		if (updated.meta.changes === 1) return true;
+	}
+	return false;
+}
+
+async function saveAccountReferral(request: Request, userId: string, env: AuthEnv): Promise<Response> {
+	let body: {referrals?: unknown};
+	try {body = await request.json<{referrals?: unknown}>();} catch {return json({error: 'Invalid referral.'}, 400);}
+	if (!body || typeof body !== 'object') return json({error: 'Invalid referral.'}, 400);
+	if (!await insertAccountReferral(userId, body.referrals, env)) return json({error: 'Invalid referral.'}, 400);
+	return new Response(null, {status: 204});
 }
 
 function gatePayConfig(env: AuthEnv): GatePayConfig {
@@ -791,6 +829,7 @@ async function handleApi(request: Request, env: AuthEnv): Promise<Response> {
 	}
 	const user = await getUser(request, env);
 	if (!user) return json({error: 'Authentication required.'}, 401);
+	if (url.pathname === '/api/referral' && request.method === 'POST') return saveAccountReferral(request, user.id, env);
 	if (url.pathname === '/api/notification-email' && request.method === 'GET') return getNotificationEmail(user.id,env);
 	if (url.pathname === '/api/notification-email' && request.method === 'PUT') return setNotificationEmail(request,user.id,env);
 	if (url.pathname === '/api/notification-email' && request.method === 'DELETE') return deleteNotificationEmail(user.id,env);
