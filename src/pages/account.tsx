@@ -3,7 +3,7 @@ import BrowserOnly from '@docusaurus/BrowserOnly';
 import Head from '@docusaurus/Head';
 import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
-import {ArrowRight, BookOpen, Plus, Puzzle, ShieldCheck} from 'lucide-react';
+import {ArrowRight, BookOpen, CircleAlert, Plus, Puzzle, ShieldCheck} from 'lucide-react';
 import {authClient, getAuthUser} from '../lib/auth-client';
 import NotificationEmail from '../components/NotificationEmail';
 import styles from './dashboard.module.css';
@@ -36,6 +36,7 @@ function DashboardContent(): React.JSX.Element {
 	const user = getAuthUser(data);
 	const authenticated = Boolean(user && !user.isAnonymous);
 	const [aliases, setAliases] = useState<DashboardAlias[]>([]);
+	const [paidOrdersNeedingAddress, setPaidOrdersNeedingAddress] = useState(0);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string>();
 	useEffect(() => {
@@ -51,6 +52,10 @@ function DashboardContent(): React.JSX.Element {
 		}).finally(() => {
 			if (active) setLoading(false);
 		});
+		void fetch('/api/alias-purchases').then(async response => {
+			if (!response.ok) return {purchases: []};
+			return response.json() as Promise<{purchases:{status:string}[]}>;
+		}).then(result => {if (active) setPaidOrdersNeedingAddress(result.purchases.filter(purchase=>purchase.status==='address_taken').length);}).catch(()=>undefined);
 		return () => { active = false; };
 	}, [authenticated]);
 	const orderedAliases = useMemo(() => [...aliases].sort((a, b) => {
@@ -63,6 +68,7 @@ function DashboardContent(): React.JSX.Element {
 	return <main className={styles.page}>
 		<div className="container">
 			<header className={styles.header}><div><p className={styles.kicker}>Your account</p><h1>Dashboard</h1><p>Everything you need to manage your Onion Email addresses.</p></div><Link className={styles.primaryLink} to="/account/order"><Plus size={18} aria-hidden="true"/>Order new alias</Link></header>
+			{paidOrdersNeedingAddress>0&&<div className={styles.purchaseNotice} role="status"><CircleAlert size={20} aria-hidden="true"/><span>{paidOrdersNeedingAddress} paid {paidOrdersNeedingAddress===1?'order needs':'orders need'} a different available address.</span><Link to="/account/order">Choose an address <ArrowRight size={16} aria-hidden="true"/></Link></div>}
 			<NotificationEmail promptOnly/>
 			<section className={styles.stats} aria-label="Account overview"><div><span>Total aliases</span><strong>{loading || error ? '—' : aliases.length}</strong></div><div><span>Active</span><strong>{loading || error ? '—' : activeCount}</strong></div><div><span>Using custom whitelist</span><strong>{loading || error ? '—' : customCount}</strong></div></section>
 			<section className={styles.actionSection} aria-labelledby="dashboard-actions"><div className={styles.sectionHeading}><div><p className={styles.kicker}>Quick actions</p><h2 id="dashboard-actions">What would you like to do?</h2></div></div><div className={styles.actionGrid}>{actions.map(action => <Link key={action.to} to={action.to} className={styles.actionCard}><span className={styles.actionIcon}><action.icon size={23} aria-hidden="true"/></span><strong>{action.title}</strong><span>{action.text}</span><ArrowRight className={styles.actionArrow} size={19} aria-hidden="true"/></Link>)}</div></section>

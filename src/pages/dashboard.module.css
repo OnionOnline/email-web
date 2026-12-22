@@ -5,6 +5,9 @@
 .header p:last-child { margin:0; color:var(--dash-muted); }
 .primaryLink { display:inline-flex; align-items:center; justify-content:center; gap:.55rem; min-height:2.9rem; padding:.7rem 1rem; border-radius:.5rem; background:#d93732; color:#fff; font-weight:750; text-decoration:none; white-space:nowrap; }
 .primaryLink:hover { background:#bd2925; color:#fff; text-decoration:none; }
+.purchaseNotice { display:flex; align-items:center; flex-wrap:wrap; gap:.7rem; margin-bottom:1.4rem; padding:1rem 1.15rem; border:1px solid #e8aaa5; border-radius:.65rem; background:#fff0ee; color:#8f241e; }
+.purchaseNotice span { flex:1 1 16rem; font-weight:700; }
+.purchaseNotice a { display:inline-flex; align-items:center; gap:.4rem; color:inherit; font-weight:800; }
 .stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.75rem; margin-bottom:3.5rem; }
 .stats>div { display:grid; gap:.55rem; padding:1.25rem 1.4rem; border:1px solid var(--dash-line); border-radius:.75rem; background:var(--dash-surface); }
 .stats span { color:var(--dash-muted); font-size:.78rem; font-weight:700; }
@@ -51,6 +54,7 @@
 [data-theme='dark'] .activeBadge { background:#264532; color:#c9ead2; }
 [data-theme='dark'] .inactiveBadge { background:#442a28; color:#ffc4bd; }
 [data-theme='dark'] .error { border-color:#914d47; background:#321d1d; color:#ffbbb5; }
+[data-theme='dark'] .purchaseNotice { border-color:#914d47; background:#321d1d; color:#ffbbb5; }
 @media(max-width:1100px){.aliasGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:800px){.aliasGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.header{align-items:start;flex-direction:column}.stats{grid-template-columns:1fr 1fr}.actionGrid{grid-template-columns:1fr}.actionCard{min-height:11rem}.sectionHeading{align-items:start;flex-direction:column}}

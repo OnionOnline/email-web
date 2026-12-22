@@ -10,7 +10,7 @@ import {GRACE_SECONDS, RETENTION_SECONDS} from '../worker/billing.ts';
 // Exercise the actual API functions and SQL against an isolated SQLite database.
 const source = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8').replace(/^import .*;$/gm, '');
 const code = transformSync(source.replace('export default {', 'const worker = {'), {loader: 'ts'}).code;
-const context = vm.createContext({Response, Request, crypto, URL, RE2JS, Error, GRACE_SECONDS, RETENTION_SECONDS, paymentSettings: () => ({stripe: true, corepay: true, coreport: true, gatepay: true})});
+const context = vm.createContext({Response, Request, crypto, URL, RE2JS, Error, GRACE_SECONDS, RETENTION_SECONDS, COREPORT_BASE_URL:'https://coreport.net', PRICE_PER_PERIOD_CENTS:1000, oneTimePriceCents:periods=>periods*1000, coreportCheckoutUrl:()=> 'https://coreport.net/link', paymentSettings: () => ({stripe: true, corepay: true, coreport: true, gatepay: true})});
 const validatorSource = readFileSync(new URL('../src/lib/whitelist-regex.ts', import.meta.url), 'utf8').replace(/^import .*;$/gm, '').replace(/^export /gm, '');
 vm.runInContext(transformSync(validatorSource, {loader: 'ts'}).code, context);
 vm.runInContext(code, context);
@@ -21,12 +21,15 @@ function setup() {
 	db.exec(readFileSync(new URL('../migrations/0001_portal_initial.sql', import.meta.url), 'utf8'));
 	db.exec(readFileSync(new URL('../migrations/0002_named_whitelists.sql', import.meta.url), 'utf8'));
 	db.exec(readFileSync(new URL('../migrations/0003_notifications_and_whitelist_rules.sql', import.meta.url), 'utf8'));
+	db.exec(readFileSync(new URL('../migrations/0004_account_referrals.sql', import.meta.url), 'utf8'));
 	db.exec(readFileSync(new URL('../migrations/0005_alias_lifecycle.sql', import.meta.url), 'utf8'));
 	db.exec(readFileSync(new URL('../migrations/0006_thirty_day_billing.sql', import.meta.url), 'utf8'));
+	db.exec(readFileSync(new URL('../migrations/0007_pending_alias_payment.sql', import.meta.url), 'utf8'));
+	db.exec(readFileSync(new URL('../migrations/0008_alias_purchase.sql', import.meta.url), 'utf8'));
 	db.exec("INSERT INTO user (id, name, email, createdAt, updatedAt) VALUES ('owner', 'Owner', 'owner@example.com', 0, 0)");
 	db.exec("INSERT INTO sender_whitelist (id, userId, name, createdAt) VALUES ('list-owner', 'owner', 'main', 0)");
 	db.exec("INSERT INTO email_redirection (id, userId, sourceAddress, destinationAddress, createdAt, updatedAt) VALUES ('existing', 'owner', 'existing@onion.email', 'private@example.com', 0, 0)");
-	const env = {DB: {prepare(sql) {return {bind(...args) {return {
+	const env = {COREPORT_MERCHANT_CORE_ID:'CB147899FE017F4F5EB97D5E1E25A06E2F12DCB9EE01',DB: {prepare(sql) {return {bind(...args) {return {
 		async run() {return {meta: {changes: Number(db.prepare(sql).run(...args).changes)}};},
 		async first() {return db.prepare(sql).get(...args) ?? null;},
 		async all() {return {results: db.prepare(sql).all(...args)};},
@@ -34,13 +37,14 @@ function setup() {
 	return {db, env};
 }
 const request = (body) => new Request('https://onion.email/api/redirections', {method: 'POST', body: JSON.stringify({sourceAddress: 'test@onion.email', destinationAddress: 'private@example.com', ...body})});
+const purchaseRequest = (body) => new Request('https://onion.email/api/alias-purchases', {method:'POST',body:JSON.stringify({form:{sourceAddress:'test@onion.email',destinationAddress:'private@example.com',whitelistMode:'default',...body},provider:'coreport',periods:1})});
 
 test('reserved sample, pronoun, and service addresses cannot be created or assigned by edit', async () => {
 	const {db, env} = setup();
 	try {
 		for (const localPart of ['extension', 'alice', 'bob', 'example', 'null', 'dev', 'notifications', 'Notifications', 'you', 'your', 'yours', 'me', 'my', 'mine', 'we', 'us', 'our', 'ours', 'they', 'them', 'their', 'theirs', 'he', 'him', 'his', 'she', 'her', 'hers', 'it', 'its', 'i', 'anyone', 'everyone', 'someone', 'nobody', 'name', 'username']) {
 			const sourceAddress = `${localPart}@onion.email`;
-			const created = await context.createRedirection(request({sourceAddress}), 'owner', env);
+			const created = await context.createAliasPurchase(purchaseRequest({sourceAddress}), 'owner', env);
 			assert.equal(created.status, 400, sourceAddress);
 			assert.match((await created.json()).error, /reserved/);
 			const edited = await context.updateRedirection(request({sourceAddress}), 'owner', 'existing', env);
@@ -73,15 +77,30 @@ test('existing reserved aliases cannot start a payment order', async () => {
 	} finally {db.close();}
 });
 
-test('new aliases default to whitelist enabled', async () => {
+test('new paid orders keep the default whitelist and + addressing without creating an alias', async () => {
 	const {db, env} = setup();
 	try {
 		assert.equal(db.prepare('SELECT allowWhitelist FROM email_redirection').get().allowWhitelist, 1);
-		const response = await context.createRedirection(request({}), 'owner', env);
+		const response = await context.createAliasPurchase(purchaseRequest({}), 'owner', env);
 		assert.equal(response.status, 201);
-		assert.equal((await response.json()).redirection.allowWhitelist, true);
+		const created=(await response.json()).purchaseId;
+		const settings=db.prepare('SELECT whitelistMode,preservePlus FROM alias_purchase WHERE id=?').get(created);
+		assert.equal(settings.whitelistMode,'default');
+		assert.equal(settings.preservePlus,1);
+		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM email_redirection WHERE sourceAddress='test@onion.email'").get().count,0);
 		const listed = await (await context.listRedirections('owner', env)).json();
+		assert.equal(listed.redirections.some(row=>row.sourceAddress==='test@onion.email'),false);
 		assert.ok(listed.redirections.every(row => row.allowWhitelist === true));
+	} finally {db.close();}
+});
+
+test('multiple unpaid orders can choose the same address without holding it', async () => {
+	const {db,env}=setup();
+	try {
+		assert.equal((await context.createAliasPurchase(purchaseRequest({}),'owner',env)).status,201);
+		assert.equal((await context.createAliasPurchase(purchaseRequest({}),'owner',env)).status,201);
+		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM alias_purchase WHERE sourceAddress='test@onion.email'").get().count,2);
+		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM email_redirection WHERE sourceAddress='test@onion.email'").get().count,0);
 	} finally {db.close();}
 });
 
@@ -89,17 +108,19 @@ test('signature preference defaults off, round-trips, and is owner scoped', asyn
 	const {db, env} = setup();
 	try {
 		assert.equal(db.prepare("SELECT requireSignature FROM email_redirection WHERE id = 'existing'").get().requireSignature, 0);
-		const created = await (await context.createRedirection(request({}), 'owner', env)).json();
-		const id = created.redirection.id;
-		assert.equal(created.redirection.requireSignature, false);
-		assert.equal((await (await context.updateRedirection(request({requireSignature: true}), 'owner', id, env)).json()).redirection.requireSignature, true);
-		assert.equal((await (await context.updateRedirection(request({}), 'owner', id, env)).json()).redirection.requireSignature, true);
-		assert.equal((await context.updateRedirection(request({requireSignature: false}), 'other', id, env)).status, 404);
-		assert.equal((await (await context.updateRedirection(request({requireSignature: false}), 'owner', id, env)).json()).redirection.requireSignature, false);
+		const created = await (await context.createAliasPurchase(purchaseRequest({}), 'owner', env)).json();
+		const id = 'existing';
+		const edit = body => request({sourceAddress:'existing@onion.email',...body});
+		assert.equal(db.prepare('SELECT requireSignature FROM alias_purchase WHERE id=?').get(created.purchaseId).requireSignature,0);
+		assert.equal((await context.updateRedirection(request({requireSignature:true}),'owner',created.purchaseId,env)).status,404);
+		assert.equal((await (await context.updateRedirection(edit({requireSignature: true}), 'owner', id, env)).json()).redirection.requireSignature, true);
+		assert.equal((await (await context.updateRedirection(edit({}), 'owner', id, env)).json()).redirection.requireSignature, true);
+		assert.equal((await context.updateRedirection(edit({requireSignature: false}), 'other', id, env)).status, 404);
+		assert.equal((await (await context.updateRedirection(edit({requireSignature: false}), 'owner', id, env)).json()).redirection.requireSignature, false);
 		assert.equal((await (await context.listRedirections('owner', env)).json()).redirections.find(row => row.id === id).requireSignature, false);
 		for (const requireSignature of ['true', 1, null]) {
-			assert.equal((await context.createRedirection(request({requireSignature}), 'owner', env)).status, 400);
-			assert.equal((await context.updateRedirection(request({requireSignature}), 'owner', id, env)).status, 400);
+			assert.equal((await context.createAliasPurchase(purchaseRequest({requireSignature}), 'owner', env)).status, 400);
+			assert.equal((await context.updateRedirection(edit({requireSignature}), 'owner', id, env)).status, 400);
 		}
 	} finally {db.close();}
 });
@@ -107,16 +128,18 @@ test('signature preference defaults off, round-trips, and is owner scoped', asyn
 test('preference round-trips, omission preserves disabled, and ownership is enforced', async () => {
 	const {db, env} = setup();
 	try {
-		const created = await (await context.createRedirection(request({allowWhitelist: false}), 'owner', env)).json();
-		const id = created.redirection.id;
-		assert.equal(created.redirection.allowWhitelist, false);
-		const unchanged = await (await context.updateRedirection(request({}), 'owner', id, env)).json();
+		const created = await (await context.createAliasPurchase(purchaseRequest({whitelistMode:'off'}), 'owner', env)).json();
+		const id = 'existing';
+		const edit = body => request({sourceAddress:'existing@onion.email',...body});
+		assert.equal(db.prepare('SELECT whitelistMode FROM alias_purchase WHERE id=?').get(created.purchaseId).whitelistMode,'off');
+		assert.equal((await context.updateRedirection(request({}), 'owner', created.purchaseId, env)).status,404);
+		const unchanged = await (await context.updateRedirection(edit({allowWhitelist:false}), 'owner', id, env)).json();
 		assert.equal(unchanged.redirection.allowWhitelist, false);
-		assert.equal((await context.updateRedirection(request({allowWhitelist: true}), 'other', id, env)).status, 404);
+		assert.equal((await context.updateRedirection(edit({allowWhitelist: true}), 'other', id, env)).status, 404);
 		assert.equal(db.prepare('SELECT allowWhitelist FROM email_redirection WHERE id = ?').get(id).allowWhitelist, 0);
-		const enabled = await (await context.updateRedirection(request({allowWhitelist: true}), 'owner', id, env)).json();
+		const enabled = await (await context.updateRedirection(edit({allowWhitelist: true}), 'owner', id, env)).json();
 		assert.equal(enabled.redirection.allowWhitelist, true);
-		const disabled = await (await context.updateRedirection(request({allowWhitelist: false}), 'owner', id, env)).json();
+		const disabled = await (await context.updateRedirection(edit({allowWhitelist: false}), 'owner', id, env)).json();
 		assert.equal(disabled.redirection.allowWhitelist, false);
 	} finally {db.close();}
 });
@@ -125,7 +148,7 @@ test('invalid preference types are rejected on create and update', async () => {
 	const {db, env} = setup();
 	try {
 		for (const allowWhitelist of ['false', 0, null, {}]) {
-			assert.equal((await context.createRedirection(request({allowWhitelist}), 'owner', env)).status, 400);
+			assert.equal((await context.createAliasPurchase(purchaseRequest({whitelistMode:allowWhitelist}), 'owner', env)).status, 400);
 			assert.equal((await context.updateRedirection(request({allowWhitelist}), 'owner', 'existing', env)).status, 400);
 		}
 	} finally {db.close();}
@@ -145,8 +168,8 @@ test('all three modes round-trip and invalid modes are rejected', async () => {
 		const {redirection} = await response.json();
 		assert.equal(redirection.whitelistMode, 'custom');
 		assert.equal(redirection.whitelistId, 'list-owner');
-		assert.equal((await context.createRedirection(request({whitelistMode:'custom',whitelistId:'other-list'}), 'owner', env)).status, 400);
-		for (const whitelistMode of ['invalid', null, ['custom']]) assert.equal((await context.createRedirection(request({whitelistMode}), 'owner', env)).status, 400);
+		assert.equal((await context.createAliasPurchase(purchaseRequest({whitelistMode:'custom',whitelistId:'other-list'}), 'owner', env)).status, 400);
+		for (const whitelistMode of ['invalid', null, ['custom']]) assert.equal((await context.createAliasPurchase(purchaseRequest({whitelistMode}), 'owner', env)).status, 400);
 	} finally {db.close();}
 });
 
