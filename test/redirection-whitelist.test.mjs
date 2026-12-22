@@ -5,12 +5,12 @@ import {test} from 'node:test';
 import vm from 'node:vm';
 import {RE2JS} from 're2js';
 import {transformSync} from 'esbuild';
-import {GRACE_SECONDS} from '../worker/billing.ts';
+import {GRACE_SECONDS, RETENTION_SECONDS} from '../worker/billing.ts';
 
 // Exercise the actual API functions and SQL against an isolated SQLite database.
 const source = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8').replace(/^import .*;$/gm, '');
 const code = transformSync(source.replace('export default {', 'const worker = {'), {loader: 'ts'}).code;
-const context = vm.createContext({Response, Request, crypto, URL, RE2JS, Error, GRACE_SECONDS, paymentSettings: () => ({stripe: true, corepay: true, coreport: true, gatepay: true})});
+const context = vm.createContext({Response, Request, crypto, URL, RE2JS, Error, GRACE_SECONDS, RETENTION_SECONDS, paymentSettings: () => ({stripe: true, corepay: true, coreport: true, gatepay: true})});
 const validatorSource = readFileSync(new URL('../src/lib/whitelist-regex.ts', import.meta.url), 'utf8').replace(/^import .*;$/gm, '').replace(/^export /gm, '');
 vm.runInContext(transformSync(validatorSource, {loader: 'ts'}).code, context);
 vm.runInContext(code, context);
@@ -21,6 +21,7 @@ function setup() {
 	db.exec(readFileSync(new URL('../migrations/0001_portal_initial.sql', import.meta.url), 'utf8'));
 	db.exec(readFileSync(new URL('../migrations/0002_named_whitelists.sql', import.meta.url), 'utf8'));
 	db.exec(readFileSync(new URL('../migrations/0003_notifications_and_whitelist_rules.sql', import.meta.url), 'utf8'));
+	db.exec(readFileSync(new URL('../migrations/0005_alias_lifecycle.sql', import.meta.url), 'utf8'));
 	db.exec("INSERT INTO user (id, name, email, createdAt, updatedAt) VALUES ('owner', 'Owner', 'owner@example.com', 0, 0)");
 	db.exec("INSERT INTO sender_whitelist (id, userId, name, createdAt) VALUES ('list-owner', 'owner', 'main', 0)");
 	db.exec("INSERT INTO email_redirection (id, userId, sourceAddress, destinationAddress, createdAt, updatedAt) VALUES ('existing', 'owner', 'existing@onion.email', 'private@example.com', 0, 0)");
@@ -268,7 +269,7 @@ test('expired unpaid aliases and their unused sender lists are removed after ret
 	const {db,env}=setup();
 	try {
 		const now=Math.floor(Date.now()/1000);
-		db.prepare("UPDATE email_redirection SET whitelistMode='custom',whitelistId='list-owner',createdAt=?,expiresAt=? WHERE id='existing'").run(now-10*86400,now-6*86400);
+		db.prepare("UPDATE email_redirection SET whitelistMode='custom',whitelistId='list-owner',createdAt=?,expiresAt=? WHERE id='existing'").run(now-10*86400,now-15*86400);
 		assert.equal((await context.addWhitelistEntry(entryRequest({kind:'email',value:'codes@example.com'}),'owner','list-owner',env)).status,201);
 		await context.deleteExpiredAliases(env,now);
 		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM email_redirection WHERE id='existing'").get().count,0);
@@ -281,14 +282,14 @@ test('cleanup retains a sender list until its last alias expires', async () => {
 	const {db,env}=setup();
 	try {
 		const now=Math.floor(Date.now()/1000);
-		db.prepare("UPDATE email_redirection SET whitelistMode='custom',whitelistId='list-owner',createdAt=?,expiresAt=? WHERE id='existing'").run(now-10*86400,now-6*86400);
+		db.prepare("UPDATE email_redirection SET whitelistMode='custom',whitelistId='list-owner',createdAt=?,expiresAt=? WHERE id='existing'").run(now-10*86400,now-15*86400);
 		db.prepare("INSERT INTO email_redirection (id,userId,sourceAddress,destinationAddress,whitelistMode,whitelistId,expiresAt,createdAt,updatedAt) VALUES ('second','owner','second@onion.email','private@example.com','custom','list-owner',?,?,?)").run(now+86400,now,now);
 		assert.equal((await context.addWhitelistEntry(entryRequest({kind:'email',value:'codes@example.com'}),'owner','list-owner',env)).status,201);
 		await context.deleteExpiredAliases(env,now);
 		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM email_redirection WHERE id='existing'").get().count,0);
 		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sender_whitelist WHERE id='list-owner'").get().count,1);
 		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sender_whitelist_entry WHERE listId='list-owner'").get().count,1);
-		await context.deleteExpiredAliases(env,now+7*86400);
+		await context.deleteExpiredAliases(env,now+16*86400);
 		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sender_whitelist WHERE id='list-owner'").get().count,0);
 		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sender_whitelist_entry WHERE listId='list-owner'").get().count,0);
 	} finally {db.close();}
@@ -319,5 +320,23 @@ test('initial schema defaults whitelist mode and validates values', () => {
 		db.exec("INSERT INTO email_redirection (id, userId, sourceAddress, destinationAddress, createdAt, updatedAt) VALUES ('enabled', 'owner', 'on@onion.email', 'private@example.com', 0, 0)");
 		assert.equal(db.prepare("SELECT whitelistMode FROM email_redirection WHERE id = 'enabled'").get().whitelistMode, 'default');
 		assert.throws(() => db.exec("UPDATE email_redirection SET whitelistMode = 'invalid' WHERE id = 'enabled'"), /CHECK constraint failed/);
+	} finally {db.close();}
+});
+
+
+test('expiry notices go to the forwarding destination once per day', async () => {
+	const {db,env}=setup();
+	try {
+		const now=Math.floor(Date.now()/1000);
+		db.prepare("UPDATE email_redirection SET expiresAt=?,cleanupNotBefore=0 WHERE id='existing'").run(now-3600);
+		const sent=[];
+		env.EMAIL={send:async message=>{sent.push(message);}};
+		await context.sendLifecycleNotices(env,now);
+		await context.sendLifecycleNotices(env,now+3600);
+		await context.sendLifecycleNotices(env,now+86400);
+		assert.equal(sent.length,2);
+		assert.equal(sent[0].to,'private@example.com');
+		assert.match(sent[0].text,/delivery|Delivery/);
+		assert.match(sent[0].text,/seven days/i);
 	} finally {db.close();}
 });

@@ -1,24 +1,46 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {FlattenedSign, exportJWK, generateKeyPair} from 'jose';
-import {addCalendarMonths, corepayCheckoutUrl, coreportCheckoutUrl, paidAmountMatches, paymentSettings, verifyCorepaySignature, verifyCoreportSignature} from '../worker/payment-methods.ts';
+import ICAN from '@blockchainhub/ican';
+import {addCalendarMonths, corepayCheckoutUrl, coreportCheckoutUrl, coreportSettlementMatches, paidAmountMatches, paymentSettings, verifyCorepaySignature, verifyCoreportSignature} from '../worker/payment-methods.ts';
+
+const config = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
+const corepayMerchant = 'CB675FFBDBB79C60F695C9F5B9DF2EC16FB8171EE13D';
+const coreportMerchant = 'CB147899FE017F4F5EB97D5E1E25A06E2F12DCB9EE01';
 
 test('independent method flags require matching configuration', () => {
-	assert.deepEqual(paymentSettings({STRIPE_ENABLED:'false', COREPAY_ENABLED:'true', COREPAY_MERCHANT_CORE_ID:'merchant-a', COREPORT_ENABLED:'true'}), {stripe:false, corepay:true, coreport:false, gatepay:false});
-	assert.deepEqual(paymentSettings({STRIPE_ENABLED:'true', STRIPE_SECRET_KEY:'sk_test', STRIPE_PRICE_ID:'price_test', COREPORT_ENABLED:'true', COREPORT_MERCHANT_CORE_ID:'merchant-b'}), {stripe:true, corepay:false, coreport:true, gatepay:false});
+	assert.deepEqual(paymentSettings({STRIPE_ENABLED:'false', COREPAY_ENABLED:'true', COREPAY_MERCHANT_CORE_ID:corepayMerchant, COREPORT_ENABLED:'true'}), {stripe:false, corepay:true, coreport:false, gatepay:false});
+	assert.deepEqual(paymentSettings({STRIPE_ENABLED:'true', STRIPE_SECRET_KEY:'sk_test', STRIPE_PRICE_ID:'price_test', COREPORT_ENABLED:'true', COREPORT_MERCHANT_CORE_ID:coreportMerchant}), {stripe:false, corepay:false, coreport:true, gatepay:false});
+	assert.equal(paymentSettings({COREPAY_ENABLED:'true',COREPAY_MERCHANT_CORE_ID:'invalid'}).corepay, false);
+	assert.equal(paymentSettings({COREPORT_ENABLED:'true',COREPORT_MERCHANT_CORE_ID:'invalid'}).coreport, false);
 	assert.equal(paymentSettings({STRIPE_SECRET_KEY:'sk_test', STRIPE_PRICE_ID:'price_test'}).stripe, false);
 	assert.deepEqual(paymentSettings({GATEPAY_ENABLED:'true', GATEPAY_CLIENT_ID:'merchant', GATEPAY_API_SECRET:'secret', GATEPAY_CHAIN:'ETH', GATEPAY_FULL_CURR_TYPE:'USDT_ETH'}), {stripe:false, corepay:false, coreport:false, gatepay:true});
 });
 
+test('production, Preview, and dev configure valid separate merchant Core IDs', () => {
+	for (const vars of [config.vars, config.previews.vars, config.env.dev.vars]) {
+		assert.equal(vars.COREPAY_MERCHANT_CORE_ID, corepayMerchant);
+		assert.equal(vars.COREPORT_MERCHANT_CORE_ID, coreportMerchant);
+		assert.equal(ICAN.isValid(vars.COREPAY_MERCHANT_CORE_ID,'main'), true);
+		assert.equal(ICAN.isValid(vars.COREPORT_MERCHANT_CORE_ID,'main'), true);
+		assert.equal(paymentSettings(vars).corepay, true);
+		assert.equal(paymentSettings(vars).coreport, true);
+	}
+});
+
 test('payment links use separate merchants and USD digitization', () => {
-	const corepay = new URL(corepayCheckoutUrl('https://corepay.money', 'recurring-merchant', 'intent-123', 'alias@onion.email', 'https://onion.email/api/payments/corepay/webhook'));
-	assert.equal(corepay.searchParams.get('address'), 'ping:recurring-merchant');
+	const corepay = new URL(corepayCheckoutUrl('https://corepay.money', corepayMerchant, 'intent-123', 'alias@onion.email', 'https://onion.email/api/payments/corepay/webhook'));
+	assert.equal(corepay.searchParams.get('address'), `ping:${corepayMerchant}`);
 	assert.equal(corepay.searchParams.get('currency'), 'USD');
 	assert.equal(corepay.searchParams.get('digitize'), '1');
+	const once = new URL(corepayCheckoutUrl('https://corepay.money', corepayMerchant, 'order-123', 'alias@onion.email', 'https://onion.email/api/payments/corepay/webhook', 6, false));
+	assert.equal(once.searchParams.get('amount'), '60');
+	assert.equal(once.searchParams.has('rc'), false);
 	assert.equal(corepay.searchParams.get('rc'), 'm');
 	assert.deepEqual(JSON.parse(corepay.searchParams.get('data')), {intentId:'intent-123'});
-	const coreport = new URL(coreportCheckoutUrl('https://coreport.net', 'one-time-merchant', 'order-123', 6, 'https://onion.email/api/payments/coreport/webhook', 'https://onion.email/account'));
-	assert.equal(coreport.searchParams.get('id'), 'one-time-merchant');
+	const coreport = new URL(coreportCheckoutUrl('https://coreport.net', coreportMerchant, 'order-123', 6, 'https://onion.email/api/payments/coreport/webhook', 'https://onion.email/account'));
+	assert.equal(coreport.searchParams.get('id'), coreportMerchant);
 	assert.equal(coreport.searchParams.get('currency'), 'USD');
 	assert.equal(coreport.searchParams.get('settle'), 'USDX');
 	assert.equal(coreport.searchParams.get('amount'), '60');
@@ -31,6 +53,15 @@ test('calendar months clamp end-of-month dates', () => {
 	assert.equal(paidAmountMatches('10', 'USD', 1000), true);
 	assert.equal(paidAmountMatches('9.99', 'USD', 1000), false);
 	assert.equal(paidAmountMatches('10', 'EUR', 1000), false);
+});
+
+test('CorePort credits only a sufficient USDX settlement', () => {
+	assert.equal(coreportSettlementMatches({amount:'10',currency:'USDX'},1000),true);
+	assert.equal(coreportSettlementMatches({amount:'10.31',netAmount:'10.0007',currency:'USDX',paidCurrency:'USDX',amountStatus:'full',paidOut:true},1000),true);
+	assert.equal(coreportSettlementMatches({amount:'10.31',netAmount:'9.99',currency:'USDX',paidCurrency:'USDX',amountStatus:'full',paidOut:true},1000),false);
+	assert.equal(coreportSettlementMatches({amount:'10',currency:'USD'},1000),false);
+	assert.equal(coreportSettlementMatches({amount:'10',currency:'USDX',amountStatus:'underpaid'},1000),false);
+	assert.equal(coreportSettlementMatches({amount:'10',currency:'USDX',paidOut:false},1000),false);
 });
 
 test('CorePort webhook verification refreshes rotated JWKS keys and rejects tampering', async () => {
