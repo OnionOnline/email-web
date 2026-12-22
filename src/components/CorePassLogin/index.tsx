@@ -59,6 +59,7 @@ export default function CorePassLogin({pendingRegistration, mode, setMode}: {pen
 	const guideDialog = useRef<HTMLDialogElement>(null);
 	const guideReplayCount = useRef(0);
 	const pollActive = useRef(true);
+	const missingRegistrationChecks = useRef(0);
 
 	function navigate(next: CorePassMode): void {
 		setError(undefined);
@@ -88,8 +89,8 @@ export default function CorePassLogin({pendingRegistration, mode, setMode}: {pen
 				const response = await fetch('/api/corepass/status', {credentials: 'same-origin', cache: 'no-store'});
 				const data = response.ok ? await response.json() as {registered: boolean; coreId: string | null} : null;
 				if (active && pollActive.current && data?.registered && data.coreId) window.location.assign('/account');
-				else if (active && pollActive.current && !data) {
-					setError('We couldn’t finish creating your account. Please try again with CorePass.');
+				else if (active && pollActive.current && !data && ++missingRegistrationChecks.current >= 3) {
+					setError('We couldn’t finish creating your account. Maybe your account exists already. You can restore it.');
 					setMode('register');
 				}
 			} catch {
@@ -137,7 +138,7 @@ export default function CorePassLogin({pendingRegistration, mode, setMode}: {pen
 	}
 
 	async function register(): Promise<void> {
-		setError(undefined); setBusy(true);
+		setError(undefined); setBusy(true); missingRegistrationChecks.current = 0;
 		try {
 			const started = await authClient.signIn.anonymous();
 			if (started.error) throw new Error(started.error.message || 'Could not start registration.');
@@ -145,7 +146,7 @@ export default function CorePassLogin({pendingRegistration, mode, setMode}: {pen
 			if (added.error) throw passkeyResultError(added.error, 'Could not add a CorePass passkey.');
 			setMode('waiting');
 		} catch (cause) {
-			setError(errorMessage(cause, 'We couldn’t create your account. Please try again with CorePass.'));
+			setError(errorMessage(cause, 'We couldn’t create your account. Maybe your account exists already. You can restore it.'));
 		} finally {setBusy(false);}
 	}
 

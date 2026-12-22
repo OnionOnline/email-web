@@ -18,6 +18,13 @@ test('independent method flags require matching configuration', () => {
 	assert.deepEqual(paymentSettings({GATEPAY_ENABLED:'true', GATEPAY_CLIENT_ID:'merchant', GATEPAY_API_SECRET:'secret', GATEPAY_CHAIN:'ETH', GATEPAY_FULL_CURR_TYPE:'USDT_ETH'}), {stripe:false, corepay:false, coreport:false, gatepay:true});
 });
 
+test('default deploy binds production and the dev environment and Previews bind development', () => {
+	assert.equal(config.d1_databases[0].database_id, 'c609687d-4309-4f6d-8417-002e7500b817');
+	assert.equal(config.env.dev.d1_databases[0].database_id, '319aeb07-e7c9-475c-a7f7-bee029c9a618');
+	assert.equal(config.previews.d1_databases[0].database_id, '319aeb07-e7c9-475c-a7f7-bee029c9a618');
+	assert.equal(config.vars.BETTER_AUTH_URL, 'https://onion.email');
+});
+
 test('production, Preview, and dev configure valid separate merchant Core IDs', () => {
 	for (const vars of [config.vars, config.previews.vars, config.env.dev.vars]) {
 		assert.equal(vars.COREPAY_MERCHANT_CORE_ID, corepayMerchant);
