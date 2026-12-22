@@ -31,9 +31,7 @@
 .corepassHelp { margin-top:1rem; color:#5f6d64; font-size:.8rem; line-height:1.5; }
 .corepassHelp > a { color:#d93732; font-weight:700; text-decoration:none; }
 .corepassHelp > a:hover { text-decoration:underline; }
-.corepassHelp details { margin-top:.8rem; padding-top:.8rem; border-top:1px solid rgba(23,33,27,.14); text-align:left; }
-.corepassHelp summary { color:#365542; font-weight:700; cursor:pointer; }
-.corepassHelp p { margin:.6rem 0 0; }
+.corepassHelp .passkeySetupLink { display:block; margin-top:.8rem; padding-top:.8rem; border-top:1px solid rgba(23,33,27,.14); text-align:left; }
 .corepassPanel { display:flex; flex-direction:column; align-items:center; gap:.9rem; }
 .corepassPanel h2 { margin:0; font-size:1.25rem; }
 .corepassPanel p { margin:0; color:#5f6d64; font-size:.88rem; line-height:1.5; }
@@ -54,14 +52,11 @@
 .passkeyGuideDialogHeader strong { font-size:1rem; }
 .passkeyGuideDialogHeader button { display:grid; place-items:center; flex:none; width:2rem; height:2rem; padding:0; border:1px solid #cbd4cd; border-radius:.4rem; background:#f6f8f6; color:inherit; font:inherit; font-size:1.4rem; line-height:1; cursor:pointer; }
 .passkeyGuideDialog > img { display:block; width:min(100%,415px); height:auto; margin:0 auto; border-radius:.35rem; }
-.loginDivider { display:flex; align-items:center; gap:.8rem; margin:0 0 1rem; color:#78847d; font-size:.75rem; }
-.loginDivider::before,.loginDivider::after { content:''; height:1px; flex:1; background:rgba(23,33,27,.15); }
 [data-theme='dark'] .corepassPanel p { color:#a9b6ad; }
 [data-theme='dark'] .corepassLinks button,[data-theme='dark'] .textButton { color:#ff7671; }
 [data-theme='dark'] .corepassHelp { color:#a9b6ad; }
 [data-theme='dark'] .corepassHelp > a { color:#ff7671; }
-[data-theme='dark'] .corepassHelp details { border-top-color:rgba(255,255,255,.2); }
-[data-theme='dark'] .corepassHelp summary { color:#c1dfc7; }
+[data-theme='dark'] .corepassHelp .passkeySetupLink { border-top-color:rgba(255,255,255,.2); }
 [data-theme='dark'] .error { border-color:#783b37; background:#351f1e; color:#ffaaa5; }
 [data-theme='dark'] .passkeyGuides { border-top-color:rgba(255,255,255,.2); }
 [data-theme='dark'] .passkeyGuideButton,[data-theme='dark'] .passkeyGuideDialog { border-color:#46564a; background:#18251e; color:#eef4ef; }

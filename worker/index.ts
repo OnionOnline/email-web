@@ -7,8 +7,8 @@ import {corepassPasskey, handlePasskeyDataRoute} from 'better-auth-corepass-pass
 import {retainCoreIdOnly} from './corepass';
 import {betterConnect, allChains} from 'better-connect';
 import Stripe from 'stripe';
-import {GRACE_SECONDS, expectedPrice, invoiceSubscriptionId, paidInvoicePeriodEnd, stripeClient, subscriptionPeriodEnd, verifiedStripeEvent} from './billing';
-import {addCalendarMonths, COREPAY_BASE_URL, COREPORT_BASE_URL, corepayCheckoutUrl, coreportCheckoutUrl, paidAmountMatches, paymentSettings, PRICE_PER_MONTH_CENTS, verifyCorepaySignature, verifyCoreportSignature} from './payment-methods';
+import {GRACE_SECONDS, RETENTION_SECONDS, expectedPrice, invoiceSubscriptionId, paidInvoicePeriodEnd, stripeClient, subscriptionPeriodEnd, verifiedStripeEvent} from './billing';
+import {addCalendarMonths, COREPAY_BASE_URL, COREPORT_BASE_URL, corepayCheckoutUrl, coreportCheckoutUrl, coreportSettlementMatches, paidAmountMatches, paymentSettings, PRICE_PER_MONTH_CENTS, verifyCorepaySignature, verifyCoreportSignature} from './payment-methods';
 import {gatePayAmountMatches, gatePayCashierUrl, gatePayCheckoutBody, gatePayPaidOrderMatches, gatePayRequest, verifyGatePayCallback, type GatePayConfig} from './gatepay';
 
 type AuthEnv = Env & {
@@ -205,7 +205,7 @@ async function getUser(request: Request, env: AuthEnv): Promise<{id: string; ema
 function serializeRedirection(row: RedirectionRow) {
 	const now = Math.floor(Date.now() / 1000);
 	const graceUntil = row.graceUntil ?? 0;
-	const accessUntil = Math.max(row.expiresAt, graceUntil);
+	const accessUntil = row.expiresAt;
 	return {
 		id: row.id,
 		sourceAddress: row.sourceAddress,
@@ -219,7 +219,7 @@ function serializeRedirection(row: RedirectionRow) {
 		sponsored: row.sponsored === 1,
 		sponsoredLevel: row.sponsored_level,
 		expiresAt: row.expiresAt > 0 ? new Date(row.expiresAt * 1000).toISOString() : null,
-		graceUntil: graceUntil > row.expiresAt && row.expiresAt <= now && graceUntil > now ? new Date(graceUntil * 1000).toISOString() : null,
+		graceUntil: null,
 		subscriptionStatus: row.subscriptionStatus ?? null,
 		cancelAtPeriodEnd: row.cancelAtPeriodEnd === 1,
 		paymentProvider: row.provider ?? null,
@@ -393,7 +393,7 @@ async function createCorepaySubscription(request: Request, userId: string, id: s
 		const response = await fetch(link, {redirect: 'manual'});
 		if (response.status !== 302) return json({error: 'CorePay could not prepare a payment link.'}, 502);
 		checkoutUrl = new URL(response.headers.get('Location') || '');
-		if (checkoutUrl.protocol !== 'https:' || checkoutUrl.hostname !== 'app.ping.exchange' || checkoutUrl.searchParams.get('address') !== env.COREPAY_MERCHANT_CORE_ID || checkoutUrl.searchParams.get('currency')?.toUpperCase() !== 'USD' || checkoutUrl.searchParams.get('rc') !== 'm') return json({error: 'CorePay returned an unexpected payment link.'}, 502);
+		if (checkoutUrl.protocol !== 'https:' || checkoutUrl.hostname !== 'app.ping.exchange' || checkoutUrl.searchParams.get('address') !== env.COREPAY_MERCHANT_CORE_ID || checkoutUrl.searchParams.get('currency')?.toUpperCase() !== 'USD' || checkoutUrl.searchParams.get('digitize') !== '1' || checkoutUrl.searchParams.get('rc') !== 'm') return json({error: 'CorePay returned an unexpected payment link.'}, 502);
 	} catch {
 		return json({error: 'CorePay is temporarily unavailable. Please try again.'}, 502);
 	}
@@ -516,15 +516,64 @@ async function createGatePayPayment(request: Request, userId: string, id: string
 	return json({checkoutUrl, orderId}, 201);
 }
 
+async function createCorepayOneTime(request: Request, userId: string, id: string, env: AuthEnv): Promise<Response> {
+	if (!paymentSettings(env).corepay) return json({error:'CorePay payments are unavailable.'},503);
+	let body:{months?:unknown};
+	try {body=await request.json();} catch {return json({error:'Choose a duration.'},400);}
+	if (!Number.isInteger(body.months) || Number(body.months)<1 || Number(body.months)>24) return json({error:'Choose between 1 and 24 months.'},400);
+	const alias=await env.DB.prepare('SELECT sourceAddress,sponsored FROM email_redirection WHERE id=? AND userId=?').bind(id,userId).first<{sourceAddress:string;sponsored:number}>();
+	if (!alias || alias.sponsored===1 || isReservedSourceAddress(alias.sourceAddress)) return json({error:'Alias cannot be purchased.'},400);
+	const recurring=await env.DB.prepare('SELECT status,cancelAtPeriodEnd FROM alias_subscription WHERE redirectionId=?').bind(id).first<{status:string;cancelAtPeriodEnd:number}>();
+	if (recurring && recurring.cancelAtPeriodEnd!==1 && !['canceled','incomplete_expired'].includes(recurring.status)) return json({error:'Cancel recurring payment before buying one-time months.'},409);
+	const orderId=crypto.randomUUID();
+	const months=Number(body.months);
+	const origin=new URL(request.url).origin;
+	const link=corepayCheckoutUrl(env.COREPAY_BASE_URL||COREPAY_BASE_URL,env.COREPAY_MERCHANT_CORE_ID!,orderId,alias.sourceAddress,`${origin}/api/payments/corepay/webhook`,months,false);
+	let checkoutUrl:URL;
+	try {
+		const response=await fetch(link,{redirect:'manual'});
+		if(response.status!==302) return json({error:'CorePay could not prepare a payment link.'},502);
+		checkoutUrl=new URL(response.headers.get('Location')||'');
+		if(checkoutUrl.protocol!=='https:'||checkoutUrl.hostname!=='app.ping.exchange'||checkoutUrl.searchParams.get('address')!==env.COREPAY_MERCHANT_CORE_ID||checkoutUrl.searchParams.get('currency')?.toUpperCase()!=='USD'||checkoutUrl.searchParams.get('digitize')!=='1'||checkoutUrl.searchParams.has('rc')) return json({error:'CorePay returned an unexpected payment link.'},502);
+	} catch {return json({error:'CorePay is temporarily unavailable.'},502);}
+	const paymentId=checkoutUrl.searchParams.get('payment-id');
+	if(!paymentId||!/^[a-f0-9]{32}$/.test(paymentId)) return json({error:'CorePay did not return a valid payment reference.'},502);
+	await env.DB.prepare('INSERT INTO corepay_one_time_order (id,userId,redirectionId,months,paymentId,createdAt) VALUES (?,?,?,?,?,?)').bind(orderId,userId,id,months,paymentId,Math.floor(Date.now()/1000)).run();
+	return json({checkoutUrl:checkoutUrl.href},201);
+}
+
+async function applyCorepayOneTime(payload:{paymentId?:unknown;transactionId?:unknown;amount?:unknown;currency?:unknown},data:Record<string,unknown>|null,env:AuthEnv):Promise<Response> {
+	if(typeof data?.intentId!=='string') return json({received:false,error:'Missing order reference.'},400);
+	const order=await env.DB.prepare('SELECT id,userId,redirectionId,months,status FROM corepay_one_time_order WHERE id=? AND paymentId=?').bind(data.intentId,payload.paymentId).first<{id:string;userId:string;redirectionId:string;months:number;status:string}>();
+	if(!order) return json({received:false,error:'Order not found.'},404);
+	if(order.status==='completed') return json({received:true,duplicate:true});
+	if(!paidAmountMatches(payload.amount,payload.currency,order.months*PRICE_PER_MONTH_CENTS)) return json({received:false,error:'Payment amount does not match.'},400);
+	const now=Math.floor(Date.now()/1000);
+	for(let attempt=0;attempt<4;attempt++) {
+		const alias=await env.DB.prepare('SELECT expiresAt FROM email_redirection WHERE id=? AND userId=? AND sponsored=0').bind(order.redirectionId,order.userId).first<{expiresAt:number}>();
+		if(!alias) return json({received:false,error:'Alias not found.'},404);
+		const nextExpiry=addCalendarMonths(Math.max(now,alias.expiresAt),order.months);
+		const result=await env.DB.batch([
+			env.DB.prepare("UPDATE email_redirection SET expiresAt=?,updatedAt=? WHERE id=? AND userId=? AND expiresAt=? AND sponsored=0 AND EXISTS (SELECT 1 FROM corepay_one_time_order WHERE id=? AND status='pending')").bind(nextExpiry,now,order.redirectionId,order.userId,alias.expiresAt,order.id),
+			env.DB.prepare("UPDATE corepay_one_time_order SET status='completed',completedAt=? WHERE id=? AND status='pending' AND changes()=1").bind(now,order.id),
+		]);
+		if(result[0].meta.changes===1) return json({received:true});
+		const latest=await env.DB.prepare('SELECT status FROM corepay_one_time_order WHERE id=?').bind(order.id).first<{status:string}>();
+		if(latest?.status==='completed') return json({received:true,duplicate:true});
+	}
+	return json({received:false,error:'Could not apply payment. Retry delivery.'},503);
+}
+
 async function handleCorepayWebhook(request: Request, env: AuthEnv): Promise<Response> {
 	const rawBody = await request.text();
 	if (!await verifyCorepaySignature(request.headers.get('X-Signature'), rawBody, env.COREPAY_BASE_URL || COREPAY_BASE_URL)) return json({received: false, error: 'Invalid CorePay signature.'}, 401);
 	let payload: {paymentId?: unknown; transactionId?: unknown; amount?: unknown; currency?: unknown; status?: unknown; addressTo?: unknown; rc?: unknown; customData?: unknown};
 	try { payload = JSON.parse(rawBody); } catch { return json({received: false, error: 'Invalid JSON.'}, 400); }
 	if (payload.status !== 'completed') return json({received: true, ignored: true});
-	if (payload.rc !== 'm' || typeof payload.paymentId !== 'string' || !/^[a-f0-9]{32}$/.test(payload.paymentId) || typeof payload.transactionId !== 'string' || !/^[A-Za-z0-9._:-]{8,128}$/.test(payload.transactionId)) return json({received: false, error: 'Missing recurring payment reference.'}, 400);
+	if (typeof payload.paymentId !== 'string' || !/^[a-f0-9]{32}$/.test(payload.paymentId) || typeof payload.transactionId !== 'string' || !/^[A-Za-z0-9._:-]{8,128}$/.test(payload.transactionId)) return json({received: false, error: 'Missing payment reference.'}, 400);
 	if (!paidAmountMatches(payload.amount, payload.currency, PRICE_PER_MONTH_CENTS) || typeof payload.addressTo !== 'string' || payload.addressTo.toUpperCase() !== env.COREPAY_MERCHANT_CORE_ID?.toUpperCase()) return json({received: false, error: 'Payment amount, asset, or recipient does not match.'}, 400);
 	const data = payload.customData && typeof payload.customData === 'object' && !Array.isArray(payload.customData) ? payload.customData as Record<string, unknown> : null;
+	if (payload.rc !== 'm') return applyCorepayOneTime(payload, data, env);
 	if (typeof data?.intentId !== 'string') return json({received: false, error: 'Missing subscription reference.'}, 400);
 	const subscription = await env.DB.prepare(`SELECT * FROM alias_subscription WHERE corepayIntentId = ? AND corepayPaymentId = ? AND provider = 'corepay'`).bind(data.intentId, payload.paymentId).first<AliasSubscriptionRow>();
 	if (!subscription) return json({received: false, error: 'Subscription not found.'}, 404);
@@ -549,7 +598,7 @@ async function handleCorepayWebhook(request: Request, env: AuthEnv): Promise<Res
 async function handleCoreportWebhook(request: Request, env: AuthEnv): Promise<Response> {
 	const rawBody = await request.text();
 	if (!await verifyCoreportSignature(request.headers.get('X-JWS-Signature'), rawBody, env.COREPORT_BASE_URL || COREPORT_BASE_URL)) return json({received: false, error: 'Invalid signature.'}, 401);
-	let payload: {event?: unknown; status?: unknown; transactionId?: unknown; amount?: unknown; currency?: unknown; receiverCoreId?: unknown; customData?: unknown};
+	let payload: {event?: unknown; status?: unknown; transactionId?: unknown; amount?: unknown; netAmount?: unknown; currency?: unknown; paidCurrency?: unknown; amountStatus?: unknown; paidOut?: unknown; receiverCoreId?: unknown; receiverAddress?: unknown; customData?: unknown};
 	try { payload = JSON.parse(rawBody); } catch { return json({received: false, error: 'Invalid JSON.'}, 400); }
 	if (payload.event !== 'payment.completed' && payload.status !== 'completed') return json({received: true, ignored: true});
 	const customData = payload.customData && typeof payload.customData === 'object' ? payload.customData as Record<string, unknown> : null;
@@ -558,8 +607,9 @@ async function handleCoreportWebhook(request: Request, env: AuthEnv): Promise<Re
 	const order = await env.DB.prepare(`SELECT id, days, months, amountCents, status FROM redirection_payment WHERE id = ? AND provider = 'coreport'`).bind(paymentId).first<{id: string; days: number; months: number; amountCents: number; status: string}>();
 	if (!order) return json({received: false, error: 'Payment order not found.'}, 404);
 	if (order.status === 'completed') return json({received: true, duplicate: true});
-	if (!paidAmountMatches(payload.amount, payload.currency, order.amountCents)) return json({received: false, error: 'Payment amount or currency does not match.'}, 400);
+	if (!coreportSettlementMatches(payload, order.amountCents)) return json({received: false, error: 'Payment amount or settlement asset does not match.'}, 400);
 	if (order.months > 0 && (typeof payload.receiverCoreId !== 'string' || payload.receiverCoreId.toUpperCase() !== env.COREPORT_MERCHANT_CORE_ID?.toUpperCase())) return json({received: false, error: 'Payment recipient does not match.'}, 400);
+	if (payload.receiverAddress !== undefined && (typeof payload.receiverAddress !== 'string' || payload.receiverAddress.toUpperCase() !== env.COREPORT_MERCHANT_CORE_ID?.toUpperCase())) return json({received: false, error: 'Payment receiver does not match.'}, 400);
 	const now = Math.floor(Date.now() / 1000);
 	if (order.months === 0) {
 		const items = await env.DB.prepare(`SELECT redirectionId FROM redirection_payment_item WHERE paymentId = ? AND appliedAt IS NULL`).bind(paymentId).all<{redirectionId: string}>();
@@ -848,6 +898,8 @@ async function handleApi(request: Request, env: AuthEnv): Promise<Response> {
 	if (url.pathname === '/api/redirections' && request.method === 'POST') return createRedirection(request, user.id, env);
 	const subscribe = url.pathname.match(/^\/api\/redirections\/([^/]+)\/subscribe$/);
 	if (subscribe && request.method === 'POST') return createSubscriptionCheckout(request, user, subscribe[1], env);
+	const corepayOneTime = url.pathname.match(/^\/api\/redirections\/([^/]+)\/extend-corepay$/);
+	if (corepayOneTime && request.method === 'POST') return createCorepayOneTime(request,user.id,corepayOneTime[1],env);
 	const corepaySubscribe = url.pathname.match(/^\/api\/redirections\/([^/]+)\/subscribe-corepay$/);
 	if (corepaySubscribe && request.method === 'POST') return createCorepaySubscription(request, user.id, corepaySubscribe[1], env);
 	const oneTimePayment = url.pathname.match(/^\/api\/redirections\/([^/]+)\/extend$/);
@@ -862,108 +914,53 @@ async function handleApi(request: Request, env: AuthEnv): Promise<Response> {
 	return json({error: 'Not found.'}, 404);
 }
 
-type ExpiryReminderRow = {
-	id: string;
-	sourceAddress: string;
-	accessUntil: number;
-	userEmail: string;
-};
-
 function escapeHtml(value: string): string {
 	return value.replace(/[&<>"']/g, (character) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]!));
 }
 
-async function sendExpiryReminders(env: AuthEnv, scheduledAt: number): Promise<void> {
-	const windowStart = scheduledAt + DAY_SECONDS;
-	const windowEnd = windowStart + HOUR_SECONDS;
-	const reminders = await env.DB.prepare(`
-		WITH due AS (
-			SELECT r.id, r.sourceAddress, r.expiresAt, s.graceUntil,
-				CASE WHEN s.graceUntil > r.expiresAt THEN s.graceUntil ELSE r.expiresAt END AS accessUntil,
-				r.expiryReminderSentFor, n.email AS userEmail
-			FROM email_redirection r
-			JOIN account_notification n ON n.userId = r.userId AND n.email IS NOT NULL
-			LEFT JOIN alias_subscription s ON s.redirectionId = r.id
-			WHERE r.userId != 'legacy-import' AND r.sponsored = 0
-				AND (s.redirectionId IS NULL OR s.cancelAtPeriodEnd = 1 OR s.status IN ('past_due', 'unpaid', 'canceled', 'incomplete_expired'))
-		)
-		SELECT id, sourceAddress, accessUntil, userEmail FROM due
-		WHERE accessUntil >= ? AND accessUntil < ? AND (graceUntil IS NULL OR graceUntil <= expiresAt)
-			AND (expiryReminderSentFor IS NULL OR expiryReminderSentFor != accessUntil)
-		ORDER BY accessUntil LIMIT 500
-	`).bind(windowStart, windowEnd).all<ExpiryReminderRow>();
-
-	for (const reminder of reminders.results) {
-		const expiryText = new Date(reminder.accessUntil * 1000).toISOString().replace('.000Z', ' UTC');
-		const accountUrl = `${env.BETTER_AUTH_URL || 'https://onion.email'}/account`;
+async function sendLifecycleNotices(env: AuthEnv, scheduledAt: number): Promise<void> {
+	const rows = await env.DB.prepare(`WITH due AS (
+		SELECT r.id, r.sourceAddress, r.destinationAddress,
+			CASE WHEN r.expiresAt > 0 THEN r.expiresAt ELSE r.createdAt END AS cutoff,
+			r.lifecycleNoticeDay AS lastDay, r.lifecycleNoticeFor AS lastCutoff, r.cleanupNotBefore
+		FROM email_redirection r WHERE r.sponsored = 0
+	) SELECT * FROM due WHERE cutoff - 86400 <= ?
+		AND MAX(cutoff + ?, COALESCE(cleanupNotBefore, 0)) > ?
+		AND (lastCutoff IS NULL OR lastCutoff != cutoff OR lastDay IS NULL OR lastDay < CASE WHEN ? < cutoff THEN -1 ELSE CAST((? - cutoff) / 86400 AS INTEGER) END)
+		ORDER BY cutoff LIMIT 500`).bind(scheduledAt, GRACE_SECONDS + RETENTION_SECONDS, scheduledAt, scheduledAt, scheduledAt).all<{id:string;sourceAddress:string;destinationAddress:string;cutoff:number;lastDay:number|null;lastCutoff:number|null;cleanupNotBefore:number|null}>();
+	for (const row of rows.results) {
+		const day = Math.floor((scheduledAt - row.cutoff) / DAY_SECONDS);
+		if (row.lastCutoff === row.cutoff && row.lastDay !== null && row.lastDay >= day) continue;
+		const graceEnd = row.cutoff + GRACE_SECONDS;
+		const deleteAt = Math.max(row.cutoff + GRACE_SECONDS + RETENTION_SECONDS, row.cleanupNotBefore ?? 0);
+		const beforeExpiry = scheduledAt < row.cutoff;
+		const paused = !beforeExpiry && scheduledAt < graceEnd;
+		const deadline = new Date(deleteAt * 1000).toISOString().replace('.000Z', ' UTC');
+		const stage = beforeExpiry ? 'Alias expires tomorrow' : paused ? 'Grace period: delivery paused' : 'Final retention period';
+		const message = beforeExpiry ? `${row.sourceAddress} will stop receiving mail when its paid period ends. Renew before ${new Date(row.cutoff * 1000).toISOString().replace('.000Z', ' UTC')}. If unpaid, it will be retained for seven days of grace and another seven days before deletion on ${deadline}.`
+			: paused
+			? `Delivery to ${row.sourceAddress} is paused because its paid period ended. Renew within seven days to resume delivery. The alias and its unused sender lists may be permanently deleted on ${deadline}.`
+			: `${row.sourceAddress} is still paused. The seven-day grace period has ended. Renew before ${deadline} or the alias and its unused sender lists may be permanently deleted.`;
+		const accountUrl = `${env.BETTER_AUTH_URL || 'https://onion.email'}/account/aliases`;
 		try {
-			await env.EMAIL.send({
-				to: reminder.userEmail,
-				from: {email: 'notifications@onion.email', name: 'Onion Email'},
-				replyTo: 'info@onion.email',
-				subject: `${reminder.sourceAddress} access ends in one day`,
-				text: `${reminder.sourceAddress} will stop redirecting messages on ${expiryText}. Check its subscription and payment method in your Onion Email account: ${accountUrl}`,
-				html: `<p><strong>${escapeHtml(reminder.sourceAddress)}</strong> will stop redirecting messages on ${escapeHtml(expiryText)}.</p><p><a href="${escapeHtml(accountUrl)}">Check its subscription and payment method</a>.</p>`,
-			});
-			await env.DB.prepare(`UPDATE email_redirection SET expiryReminderSentFor = ? WHERE id = ?`).bind(reminder.accessUntil, reminder.id).run();
+			await env.EMAIL.send({to:row.destinationAddress,from:{email:'notifications@onion.email',name:'Onion Email'},replyTo:'info@onion.email',subject:`${stage} for ${row.sourceAddress}`,
+				text:`${message} Manage your alias: ${accountUrl}`,
+				html:`<p>${escapeHtml(message)}</p><p><a href="${escapeHtml(accountUrl)}">Manage your alias</a></p>`});
+			await env.DB.prepare('UPDATE email_redirection SET lifecycleNoticeDay = ?, lifecycleNoticeFor = ? WHERE id = ? AND (lifecycleNoticeFor IS NULL OR lifecycleNoticeFor != ? OR lifecycleNoticeDay < ?)').bind(day,row.cutoff,row.id,row.cutoff,day).run();
 		} catch (error) {
-			console.error(JSON.stringify({event: 'expiry_reminder_failed', redirectionId: reminder.id, error: error instanceof Error ? error.message : String(error)}));
+			console.error(JSON.stringify({event:'lifecycle_notice_failed',redirectionId:row.id,error:error instanceof Error?error.message:String(error)}));
 		}
-	}
-}
-
-async function sendGraceNotices(env:AuthEnv,scheduledAt:number):Promise<void> {
-	const rows=await env.DB.prepare(`SELECT s.redirectionId AS id,r.sourceAddress,s.graceUntil,n.email AS userEmail
-		FROM alias_subscription s JOIN email_redirection r ON r.id=s.redirectionId
-		JOIN account_notification n ON n.userId=r.userId AND n.email IS NOT NULL
-		WHERE r.sponsored=0 AND s.graceUntil>? AND s.graceUntil>r.expiresAt
-		AND s.status IN ('past_due','unpaid','canceled')
-		AND (s.graceNoticeSentFor IS NULL OR s.graceNoticeSentFor!=s.graceUntil) LIMIT 500`).bind(scheduledAt).all<{id:string;sourceAddress:string;graceUntil:number;userEmail:string}>();
-	for(const row of rows.results){
-		try{
-			const end=new Date(row.graceUntil*1000).toISOString().replace('.000Z',' UTC');
-			await env.EMAIL.send({to:row.userEmail,from:{email:'notifications@onion.email',name:'Onion Email'},replyTo:'info@onion.email',subject:`Payment grace period for ${row.sourceAddress}`,
-				text:`A payment for ${row.sourceAddress} did not complete. The grace period ends ${end}. Renew or update payment before then. After the grace period, your alias and any unshared sender lists can be permanently deleted. Visit ${env.BETTER_AUTH_URL||'https://onion.email'}/account/aliases`,
-				html:`<p>A payment for <strong>${escapeHtml(row.sourceAddress)}</strong> did not complete. The grace period ends ${escapeHtml(end)}.</p><p>Renew or update payment before then. After the grace period, your alias and any unshared sender lists can be permanently deleted.</p><p><a href="${escapeHtml(env.BETTER_AUTH_URL||'https://onion.email')}/account/aliases">Manage aliases</a></p>`});
-			await env.DB.prepare('UPDATE alias_subscription SET graceNoticeSentFor=? WHERE redirectionId=? AND graceUntil=?').bind(row.graceUntil,row.id,row.graceUntil).run();
-		}catch(error){console.error(JSON.stringify({event:'grace_notice_failed',redirectionId:row.id,error:error instanceof Error?error.message:String(error)}));}
-	}
-}
-
-async function sendDeletionReminders(env:AuthEnv,scheduledAt:number):Promise<void> {
-	const rows=await env.DB.prepare(`WITH due AS (
-		SELECT r.id,r.sourceAddress,n.email AS userEmail,r.deletionReminderSentFor,
-		MAX(CASE WHEN s.graceUntil>r.expiresAt THEN s.graceUntil
-		ELSE (CASE WHEN r.expiresAt>0 THEN r.expiresAt ELSE r.createdAt END)+? END,COALESCE(r.cleanupNotBefore,0)) AS deleteAt
-		FROM email_redirection r JOIN account_notification n ON n.userId=r.userId AND n.email IS NOT NULL
-		LEFT JOIN alias_subscription s ON s.redirectionId=r.id
-		WHERE r.sponsored=0 AND (s.redirectionId IS NULL OR s.status IN ('past_due','unpaid','canceled','incomplete_expired','checkout_pending') OR s.cancelAtPeriodEnd=1)
-	) SELECT id,sourceAddress,userEmail,deleteAt FROM due WHERE deleteAt>=? AND deleteAt<?
-	AND (deletionReminderSentFor IS NULL OR deletionReminderSentFor!=deleteAt) LIMIT 500`).bind(GRACE_SECONDS,scheduledAt+DAY_SECONDS,scheduledAt+DAY_SECONDS+HOUR_SECONDS).all<{id:string;sourceAddress:string;userEmail:string;deleteAt:number}>();
-	for(const row of rows.results){
-		try{
-			const end=new Date(row.deleteAt*1000).toISOString().replace('.000Z',' UTC');
-			await env.EMAIL.send({to:row.userEmail,from:{email:'notifications@onion.email',name:'Onion Email'},replyTo:'info@onion.email',subject:`${row.sourceAddress} will be deleted in one day`,
-				text:`Your unpaid alias ${row.sourceAddress} is scheduled for permanent deletion on ${end}. Any sender list no longer used by another alias will also be deleted. Renew now: ${env.BETTER_AUTH_URL||'https://onion.email'}/account/aliases`,
-				html:`<p>Your unpaid alias <strong>${escapeHtml(row.sourceAddress)}</strong> is scheduled for permanent deletion on ${escapeHtml(end)}.</p><p>Any sender list no longer used by another alias will also be deleted.</p><p><a href="${escapeHtml(env.BETTER_AUTH_URL||'https://onion.email')}/account/aliases">Renew now</a></p>`});
-			await env.DB.prepare('UPDATE email_redirection SET deletionReminderSentFor=? WHERE id=?').bind(row.deleteAt,row.id).run();
-		}catch(error){console.error(JSON.stringify({event:'deletion_reminder_failed',redirectionId:row.id,error:error instanceof Error?error.message:String(error)}));}
 	}
 }
 
 async function deleteExpiredAliases(env:AuthEnv,scheduledAt:number):Promise<void> {
 	const rows=await env.DB.prepare(`SELECT r.id,r.userId,r.whitelistId FROM email_redirection r
-		LEFT JOIN alias_subscription s ON s.redirectionId=r.id
-		WHERE r.sponsored=0 AND (s.redirectionId IS NULL OR s.status IN ('past_due','unpaid','canceled','incomplete_expired','checkout_pending') OR s.cancelAtPeriodEnd=1)
-		AND MAX(CASE WHEN s.graceUntil>r.expiresAt THEN s.graceUntil
-		ELSE (CASE WHEN r.expiresAt>0 THEN r.expiresAt ELSE r.createdAt END)+? END,COALESCE(r.cleanupNotBefore,0))<=? LIMIT 500`).bind(GRACE_SECONDS,scheduledAt).all<{id:string;userId:string;whitelistId:string|null}>();
+		WHERE r.sponsored=0
+		AND MAX((CASE WHEN r.expiresAt>0 THEN r.expiresAt ELSE r.createdAt END)+?,COALESCE(r.cleanupNotBefore,0))<=? LIMIT 500`).bind(GRACE_SECONDS + RETENTION_SECONDS,scheduledAt).all<{id:string;userId:string;whitelistId:string|null}>();
 	for(const row of rows.results){
 		try{
 			const deleted=await env.DB.prepare(`DELETE FROM email_redirection WHERE id=? AND sponsored=0
-				AND NOT EXISTS (SELECT 1 FROM alias_subscription s WHERE s.redirectionId=email_redirection.id AND (s.status NOT IN ('past_due','unpaid','canceled','incomplete_expired','checkout_pending') AND s.cancelAtPeriodEnd=0))
-				AND MAX(CASE WHEN (SELECT graceUntil FROM alias_subscription WHERE redirectionId=email_redirection.id)>expiresAt
-				THEN (SELECT graceUntil FROM alias_subscription WHERE redirectionId=email_redirection.id)
-				ELSE (CASE WHEN expiresAt>0 THEN expiresAt ELSE createdAt END)+? END,COALESCE(cleanupNotBefore,0))<=?`).bind(row.id,GRACE_SECONDS,scheduledAt).run();
+				AND MAX((CASE WHEN expiresAt>0 THEN expiresAt ELSE createdAt END)+?,COALESCE(cleanupNotBefore,0))<=?`).bind(row.id,GRACE_SECONDS + RETENTION_SECONDS,scheduledAt).run();
 			if(deleted.meta.changes!==1)continue;
 			if(row.whitelistId)await env.DB.prepare('DELETE FROM sender_whitelist WHERE id=? AND userId=? AND NOT EXISTS (SELECT 1 FROM email_redirection WHERE whitelistId=?)').bind(row.whitelistId,row.userId,row.whitelistId).run();
 			await env.DB.prepare('DELETE FROM sender_whitelist WHERE userId=? AND NOT EXISTS (SELECT 1 FROM email_redirection WHERE userId=?)').bind(row.userId,row.userId).run();
@@ -984,9 +981,7 @@ export default {
 	},
 	async scheduled(controller, env): Promise<void> {
 		const scheduledAt=Math.floor(controller.scheduledTime/1000);
-		await sendGraceNotices(env,scheduledAt);
-		await sendExpiryReminders(env,scheduledAt);
-		await sendDeletionReminders(env,scheduledAt);
+		await sendLifecycleNotices(env,scheduledAt);
 		await deleteExpiredAliases(env,scheduledAt);
 	},
 } satisfies ExportedHandler<AuthEnv>;

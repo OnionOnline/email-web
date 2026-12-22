@@ -50,7 +50,7 @@ function passkeyResultError(error: {code?: string; message?: string}, fallback: 
 	return new Error(error.message || fallback);
 }
 
-export default function CorePassLogin({disabled, pendingRegistration, mode, setMode, onBusyChange}: {disabled: boolean; pendingRegistration: boolean; mode: CorePassMode; setMode: (mode: CorePassMode) => void; onBusyChange: (busy: boolean) => void}): React.JSX.Element {
+export default function CorePassLogin({pendingRegistration, mode, setMode}: {pendingRegistration: boolean; mode: CorePassMode; setMode: (mode: CorePassMode) => void}): React.JSX.Element {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string>();
 	const [challenge, setChallenge] = useState<RestoreChallenge>();
@@ -65,8 +65,7 @@ export default function CorePassLogin({disabled, pendingRegistration, mode, setM
 		setMode(next);
 	}
 
-	useEffect(() => {onBusyChange(busy || mode === 'waiting' || mode === 'restore-wait' || mode === 'restore-ready');}, [busy, mode, onBusyChange]);
-	useEffect(() => {pollActive.current = true; return () => {pollActive.current = false; onBusyChange(false);};}, [onBusyChange]);
+	useEffect(() => {pollActive.current = true; return () => {pollActive.current = false;};}, []);
 
 	useEffect(() => {
 		if (!pendingRegistration) return;
@@ -195,11 +194,11 @@ export default function CorePassLogin({disabled, pendingRegistration, mode, setM
 
 	return <div className={styles.corepassLogin}>
 		{mode === 'login' && <>
-			<button className={styles.corepassButton} type="button" onClick={() => void login()} disabled={disabled || busy}><img src="/img/corepass.svg" width="24" height="24" alt=""/>{busy ? 'Opening CorePass…' : 'Continue with CorePass'}</button>
+			<button className={styles.corepassButton} type="button" onClick={() => void login()} disabled={busy}><img src="/img/corepass.svg" width="24" height="24" alt=""/>{busy ? 'Opening CorePass…' : 'Continue with CorePass'}</button>
 			<div className={styles.corepassLinks}><button type="button" onClick={() => navigate('register')}>Create an account</button><button type="button" onClick={() => navigate('restore')}>Recover account</button></div>
 		</>}
 		{mode === 'register' && <div className={styles.corepassPanel}>
-			<button className={styles.corepassButton} type="button" onClick={() => void register()} disabled={disabled || busy}><img src="/img/corepass.svg" width="24" height="24" alt=""/>{busy ? 'Creating passkey…' : 'Register with CorePass'}</button>
+			<button className={styles.corepassButton} type="button" onClick={() => void register()} disabled={busy}><img src="/img/corepass.svg" width="24" height="24" alt=""/>{busy ? 'Creating passkey…' : 'Register with CorePass'}</button>
 			<button className={styles.textButton} type="button" onClick={backToLogin}>Back to sign in</button>
 			<div className={styles.passkeyGuides} aria-label="Set CorePass as your default passkey provider">
 				<p>Set CorePass as your default passkey provider</p>
@@ -207,12 +206,12 @@ export default function CorePassLogin({disabled, pendingRegistration, mode, setM
 			</div>
 		</div>}
 		{mode === 'waiting' && <div className={styles.corepassPanel} role="status"><h2>Finish in CorePass</h2><p>Your passkey is ready. Approve the Core ID request in CorePass. You’ll be taken to your account when verification is complete.</p><button className={styles.textButton} type="button" onClick={() => navigate('register')}>Start registration again</button></div>}
-		{mode === 'restore' && <div className={styles.corepassPanel}><p>Use the CorePass app and the Core ID linked to your account to approve the recovery request.</p><button className={styles.corepassButton} type="button" onClick={() => void beginRestore()} disabled={disabled || busy}>{busy ? 'Preparing recovery…' : 'Start recovery'}</button><button className={styles.textButton} type="button" onClick={backToLogin}>Back to sign in</button></div>}
+		{mode === 'restore' && <div className={styles.corepassPanel}><p>Use the CorePass app and the Core ID linked to your account to approve the recovery request.</p><button className={styles.corepassButton} type="button" onClick={() => void beginRestore()} disabled={busy}>{busy ? 'Preparing recovery…' : 'Start recovery'}</button><button className={styles.textButton} type="button" onClick={backToLogin}>Back to sign in</button></div>}
 		{mode === 'restore-wait' && challenge && <div className={styles.corepassPanel}><h2>Approve in CorePass</h2><p>Scan this code with CorePass or open the app on this device. Approve the recovery request there.</p><QRCodeSVG value={challenge.uri} size={210} level="M" marginSize={4} title="CorePass account recovery"/><a className={styles.continueButton} href={challenge.uri}>Open CorePass</a><p role="status">Waiting for approval…</p><button className={styles.textButton} type="button" onClick={() => navigate('restore')}>Cancel</button></div>}
 		{mode === 'restore-ready' && <div className={styles.corepassPanel}><h2>Identity verified</h2><p>Create a replacement CorePass passkey to regain access to your aliases.</p><button className={styles.corepassButton} type="button" onClick={() => void finishRestore()} disabled={busy}>{busy ? 'Adding passkey…' : 'Add replacement passkey'}</button></div>}
 		{(mode === 'login' || mode === 'register' || mode === 'restore-ready') && <div className={styles.corepassHelp}>
 			<a href="https://corepass.net/" target="_blank" rel="noopener noreferrer">Get CorePass <span aria-hidden="true">↗</span></a>
-			<details><summary>Android phone not connecting?</summary><p>Using CorePass as an Android passkey provider requires Android 14 or later. Turn on Bluetooth on both your computer and phone. Keep the phone nearby and unlocked, scan a fresh passkey QR code with the Android camera, then select CorePass when asked which passkey provider to use.</p></details>
+			<a className={styles.passkeySetupLink} href="https://corepass.net/passkey/" target="_blank" rel="noopener noreferrer">How to set up a passkey <span aria-hidden="true">↗</span></a>
 		</div>}
 		<dialog ref={guideDialog} className={styles.passkeyGuideDialog} onClose={() => setSelectedGuide(null)} onClick={(event) => {if (event.target === event.currentTarget) guideDialog.current?.close();}} aria-label={selectedGuide ? `${selectedGuide.label} CorePass passkey guide` : 'CorePass passkey guide'}>
 			{selectedGuide && <><div className={styles.passkeyGuideDialogHeader}><strong>{selectedGuide.label}: choose CorePass for passkeys</strong><button type="button" onClick={() => guideDialog.current?.close()} aria-label="Close guide">×</button></div><img key={guideRun} src={`${selectedGuide.animation}?replay=${guideRun}`} alt={`Animated steps to set CorePass as the passkey provider on ${selectedGuide.label}`} width="415" height="480"/></>}

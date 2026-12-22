@@ -5,21 +5,18 @@ import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
 import {authClient, getAuthUser} from '../lib/auth-client';
 import styles from './login.module.css';
-import ConnectLogin from '../components/ConnectLogin';
 import CorePassLogin, {type CorePassMode} from '../components/CorePassLogin';
 
 function LoginCard({mode, setMode}: {mode: CorePassMode; setMode: (mode: CorePassMode) => void}): React.JSX.Element {
 	const {data, isPending} = authClient.useSession();
 	const user = getAuthUser(data);
-	const [isConnecting, setIsConnecting] = useState(false);
-	const [isUsingCorePass, setIsUsingCorePass] = useState(false);
 
 	if (isPending) return <div className={styles.status}>Checking your session…</div>;
 	if (user && !user.isAnonymous) {
 		return <div className={styles.signedIn}><p>Your account is ready.</p><Link className={styles.continueButton} to="/account">Continue to your account</Link></div>;
 	}
 
-	return <><CorePassLogin disabled={isConnecting} pendingRegistration={Boolean(user?.isAnonymous)} mode={mode} setMode={setMode} onBusyChange={setIsUsingCorePass}/>{mode === 'login' && !user?.isAnonymous && <><div className={styles.loginDivider}>Other ways to continue</div><ConnectLogin disabled={isUsingCorePass} comingSoon onBusyChange={setIsConnecting}/></>}<p className={styles.terms}>By continuing, you agree to use Onion Email responsibly and accept the service privacy policy.</p></>;
+	return <><CorePassLogin pendingRegistration={Boolean(user?.isAnonymous)} mode={mode} setMode={setMode}/><p className={styles.terms}>By continuing, you agree to use Onion Email responsibly and accept the service privacy policy.</p></>;
 }
 
 export default function Login(): React.JSX.Element {

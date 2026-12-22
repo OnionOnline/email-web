@@ -1,4 +1,5 @@
 import {createRemoteJWKSet, flattenedVerify} from 'jose';
+import ICAN from '@blockchainhub/ican';
 
 export const PRICE_PER_MONTH_CENTS = 1_000;
 export const COREPAY_BASE_URL = 'https://corepay.money';
@@ -10,6 +11,10 @@ export type PaymentSettings = {
 	coreport: boolean;
 	gatepay: boolean;
 };
+
+function validMerchantCoreId(value: string | undefined): boolean {
+	return Boolean(value && /^CB[0-9A-Z]{42}$/i.test(value) && ICAN.isValid(value, 'main'));
+}
 
 export function paymentSettings(env: {
 	STRIPE_ENABLED?: string;
@@ -26,9 +31,9 @@ export function paymentSettings(env: {
 	GATEPAY_FULL_CURR_TYPE?: string;
 }): PaymentSettings {
 	return {
-		stripe: env.STRIPE_ENABLED === 'true' && Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID),
-		corepay: env.COREPAY_ENABLED === 'true' && Boolean(env.COREPAY_MERCHANT_CORE_ID),
-		coreport: env.COREPORT_ENABLED === 'true' && Boolean(env.COREPORT_MERCHANT_CORE_ID),
+		stripe: false,
+		corepay: env.COREPAY_ENABLED === 'true' && validMerchantCoreId(env.COREPAY_MERCHANT_CORE_ID),
+		coreport: env.COREPORT_ENABLED === 'true' && validMerchantCoreId(env.COREPORT_MERCHANT_CORE_ID),
 		gatepay: env.GATEPAY_ENABLED === 'true' && Boolean(env.GATEPAY_CLIENT_ID && env.GATEPAY_API_SECRET && env.GATEPAY_CHAIN && env.GATEPAY_FULL_CURR_TYPE),
 	};
 }
@@ -39,13 +44,13 @@ function secureBaseUrl(raw: string): URL {
 	return url;
 }
 
-export function corepayCheckoutUrl(base: string, merchantCoreId: string, intentId: string, alias: string, webhookUrl: string): string {
+export function corepayCheckoutUrl(base: string, merchantCoreId: string, intentId: string, alias: string, webhookUrl: string, months = 1, recurring = true): string {
 	const url = new URL('/link', secureBaseUrl(base));
 	url.searchParams.set('address', `ping:${merchantCoreId}`);
 	url.searchParams.set('currency', 'USD');
-	url.searchParams.set('amount', '10');
+	url.searchParams.set('amount', String(10 * months));
 	url.searchParams.set('digitize', '1');
-	url.searchParams.set('rc', 'm');
+	if (recurring) url.searchParams.set('rc', 'm');
 	url.searchParams.set('org', 'Onion Email');
 	url.searchParams.set('item', alias);
 	url.searchParams.set('wh', webhookUrl);
@@ -112,6 +117,20 @@ export function paidAmountMatches(amount: unknown, currency: unknown, cents: num
 	if (typeof currency !== 'string' || !['USD', 'USDX'].includes(currency.toUpperCase())) return false;
 	const paid = Number(amount);
 	return Number.isFinite(paid) && paid >= cents / 100;
+}
+
+export function coreportSettlementMatches(payload: {
+	amount?: unknown;
+	netAmount?: unknown;
+	currency?: unknown;
+	paidCurrency?: unknown;
+	amountStatus?: unknown;
+	paidOut?: unknown;
+}, cents: number): boolean {
+	const currency = payload.paidCurrency ?? payload.currency;
+	if (typeof currency !== 'string' || currency.toUpperCase() !== 'USDX') return false;
+	if (payload.paidOut === false || (payload.amountStatus !== undefined && !['full', 'overpaid'].includes(String(payload.amountStatus)))) return false;
+	return paidAmountMatches(payload.netAmount ?? payload.amount, currency, cents);
 }
 
 export function addCalendarMonths(unixSeconds: number, months: number): number {

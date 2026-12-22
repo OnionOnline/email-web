@@ -1,7 +1,8 @@
 import Stripe from 'stripe';
 
 export const MONTHLY_PRICE_CENTS = 1_000;
-export const GRACE_SECONDS = 5 * 86_400;
+export const GRACE_SECONDS = 7 * 86_400;
+export const RETENTION_SECONDS = 7 * 86_400;
 
 export function stripeClient(secret: string): Stripe {
 	if (!secret) throw new Error('Stripe secret key is not configured.');

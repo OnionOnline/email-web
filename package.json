@@ -23,36 +23,36 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "@better-auth/passkey": "^1.7.30",
+    "@better-auth/passkey": "^1.7.31",
     "@blockchainhub/blo": "^1.2.7",
     "@blockchainhub/ican": "^0.4.3",
     "@docusaurus/core": "^3.10.2",
     "@docusaurus/preset-classic": "^3.10.2",
     "@mdx-js/react": "^3.1.1",
-    "better-auth": "^1.7.30",
+    "better-auth": "^1.7.31",
     "better-auth-corepass-passkey": "^0.1.35",
     "better-connect": "^0.2.0",
     "jose": "^6.3.1",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.95.0",
     "prism-react-renderer": "^2.4.1",
     "qrcode.react": "^4.2.0",
-    "re2js": "^2.11.0",
+    "re2js": "^2.12.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "remark-corebc": "^0.2.2",
     "remark-corepass": "^0.2.1",
     "remark-currency-formatter": "^0.2.1",
     "remark-fediverse-user": "^0.2.1",
-    "stripe": "^23.3.0"
+    "stripe": "^23.4.0"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261216.1",
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@docusaurus/module-type-aliases": "^3.10.2",
     "@docusaurus/tsconfig": "^3.10.2",
     "@docusaurus/types": "^3.10.2",
     "@types/react": "^19.3.4",
-    "typescript": "^7.0.2",
-    "wrangler": "^4.175.0"
+    "typescript": "^7.1.2",
+    "wrangler": "^4.176.2"
   },
   "browserslist": {
     "production": [
