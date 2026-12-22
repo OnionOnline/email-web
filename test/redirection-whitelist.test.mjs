@@ -22,6 +22,7 @@ function setup() {
 	db.exec(readFileSync(new URL('../migrations/0002_named_whitelists.sql', import.meta.url), 'utf8'));
 	db.exec(readFileSync(new URL('../migrations/0003_notifications_and_whitelist_rules.sql', import.meta.url), 'utf8'));
 	db.exec(readFileSync(new URL('../migrations/0005_alias_lifecycle.sql', import.meta.url), 'utf8'));
+	db.exec(readFileSync(new URL('../migrations/0006_thirty_day_billing.sql', import.meta.url), 'utf8'));
 	db.exec("INSERT INTO user (id, name, email, createdAt, updatedAt) VALUES ('owner', 'Owner', 'owner@example.com', 0, 0)");
 	db.exec("INSERT INTO sender_whitelist (id, userId, name, createdAt) VALUES ('list-owner', 'owner', 'main', 0)");
 	db.exec("INSERT INTO email_redirection (id, userId, sourceAddress, destinationAddress, createdAt, updatedAt) VALUES ('existing', 'owner', 'existing@onion.email', 'private@example.com', 0, 0)");

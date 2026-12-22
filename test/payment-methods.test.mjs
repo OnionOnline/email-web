@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {FlattenedSign, exportJWK, generateKeyPair} from 'jose';
 import ICAN from '@blockchainhub/ican';
-import {addCalendarMonths, corepayCheckoutUrl, coreportCheckoutUrl, coreportSettlementMatches, paidAmountMatches, paymentSettings, verifyCorepaySignature, verifyCoreportSignature} from '../worker/payment-methods.ts';
+import {addBillingPeriods, addCalendarMonths, addPaidPeriods, corepayCheckoutUrl, coreportCheckoutUrl, coreportSettlementMatches, paidAmountMatches, paymentSettings, verifyCorepaySignature, verifyCoreportSignature} from '../worker/payment-methods.ts';
 
 const config = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
 const corepayMerchant = 'CB675FFBDBB79C60F695C9F5B9DF2EC16FB8171EE13D';
@@ -44,7 +44,7 @@ test('payment links use separate merchants and USD digitization', () => {
 	const once = new URL(corepayCheckoutUrl('https://corepay.money', corepayMerchant, 'order-123', 'alias@onion.email', 'https://onion.email/api/payments/corepay/webhook', 6, false));
 	assert.equal(once.searchParams.get('amount'), '60');
 	assert.equal(once.searchParams.has('rc'), false);
-	assert.equal(corepay.searchParams.get('rc'), 'm');
+	assert.equal(corepay.searchParams.get('rc'), '30d');
 	assert.deepEqual(JSON.parse(corepay.searchParams.get('data')), {intentId:'intent-123'});
 	const coreport = new URL(coreportCheckoutUrl('https://coreport.net', coreportMerchant, 'order-123', 6, 'https://onion.email/api/payments/coreport/webhook', 'https://onion.email/account'));
 	assert.equal(coreport.searchParams.get('id'), coreportMerchant);
@@ -60,6 +60,14 @@ test('calendar months clamp end-of-month dates', () => {
 	assert.equal(paidAmountMatches('10', 'USD', 1000), true);
 	assert.equal(paidAmountMatches('9.99', 'USD', 1000), false);
 	assert.equal(paidAmountMatches('10', 'EUR', 1000), false);
+});
+
+test('new billing periods always credit 30 days, including at month boundaries', () => {
+	const jan31 = Date.UTC(2027, 0, 31) / 1000;
+	assert.equal(new Date(addBillingPeriods(jan31, 1) * 1000).toISOString(), '2027-03-02T00:00:00.000Z');
+	assert.equal(addBillingPeriods(jan31, 12) - jan31, 360 * 86_400);
+	assert.equal(addPaidPeriods(jan31, 1, 30), addBillingPeriods(jan31, 1));
+	assert.equal(addPaidPeriods(jan31, 1, null), addCalendarMonths(jan31, 1));
 });
 
 test('CorePort credits only a sufficient USDX settlement', () => {

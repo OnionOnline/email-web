@@ -34,7 +34,7 @@ hide_title: true
 ## How it works
 
 <div className="intro-steps">
-	<div><span>01</span><h3>Create an alias</h3><p>Sign in, choose an available <code>@onion.email</code> alias, and enter the mailbox that should receive accepted mail. A paid alias becomes active after Stripe confirms its $10 monthly subscription; sponsored aliases are already active.</p></div>
+	<div><span>01</span><h3>Create an alias</h3><p>Sign in, choose an available <code>@onion.email</code> alias, and enter the mailbox that should receive accepted mail. A paid alias becomes active after its US$10 per 30 days payment is confirmed; sponsored aliases are already active.</p></div>
 	<div><span>02</span><h3>Share your public key</h3><p>Create an OpenPGP key pair with a tool you trust. Give senders your <strong>public key</strong> so they can encrypt mail to you. Keep your private key to yourself.</p></div>
 	<div><span>03</span><h3>Receive accepted mail</h3><p>Senders address your alias. Onion Email checks the message, then forwards accepted mail to a verified destination. Messages that fail the configured checks are rejected during delivery.</p></div>
 </div>
