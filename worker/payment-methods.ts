@@ -1,7 +1,9 @@
 import {createRemoteJWKSet, flattenedVerify} from 'jose';
 import ICAN from '@blockchainhub/ican';
 
-export const PRICE_PER_MONTH_CENTS = 1_000;
+export const PRICE_PER_PERIOD_CENTS = 1_000;
+export const BILLING_PERIOD_DAYS = 30;
+const DAY_SECONDS = 86_400;
 export const COREPAY_BASE_URL = 'https://corepay.money';
 export const COREPORT_BASE_URL = 'https://coreport.net';
 
@@ -50,7 +52,7 @@ export function corepayCheckoutUrl(base: string, merchantCoreId: string, intentI
 	url.searchParams.set('currency', 'USD');
 	url.searchParams.set('amount', String(10 * months));
 	url.searchParams.set('digitize', '1');
-	if (recurring) url.searchParams.set('rc', 'm');
+	if (recurring) url.searchParams.set('rc', `${BILLING_PERIOD_DAYS}d`);
 	url.searchParams.set('org', 'Onion Email');
 	url.searchParams.set('item', alias);
 	url.searchParams.set('wh', webhookUrl);
@@ -61,7 +63,7 @@ export function corepayCheckoutUrl(base: string, merchantCoreId: string, intentI
 export function coreportCheckoutUrl(base: string, merchantCoreId: string, orderId: string, months: number, webhookUrl: string, returnUrl: string, referrals: readonly string[] = []): string {
 	const url = new URL('/link', secureBaseUrl(base));
 	url.searchParams.set('id', merchantCoreId);
-	url.searchParams.set('amount', String(months * PRICE_PER_MONTH_CENTS / 100));
+	url.searchParams.set('amount', String(months * PRICE_PER_PERIOD_CENTS / 100));
 	url.searchParams.set('currency', 'USD');
 	url.searchParams.set('settle', 'USDX');
 	url.searchParams.set('strict', '1');
@@ -142,4 +144,12 @@ export function addCalendarMonths(unixSeconds: number, months: number): number {
 	const last = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
 	next.setUTCDate(Math.min(day, last));
 	return Math.floor(next.getTime() / 1000);
+}
+
+export function addBillingPeriods(unixSeconds: number, periods: number): number {
+	return unixSeconds + periods * BILLING_PERIOD_DAYS * DAY_SECONDS;
+}
+
+export function addPaidPeriods(unixSeconds: number, periods: number, periodDays: number | null): number {
+	return periodDays === BILLING_PERIOD_DAYS ? addBillingPeriods(unixSeconds, periods) : addCalendarMonths(unixSeconds, periods);
 }

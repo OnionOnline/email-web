@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import ICAN from '@blockchainhub/ican';
 import {transformSync} from 'esbuild';
 import {MAX_REFERRALS, mergeReferrals, normalizeReferrals, parsePendingReferrals, REFERRAL_PENDING_MS} from '../src/lib/referrals.ts';
-import {coreportCheckoutUrl, PRICE_PER_MONTH_CENTS} from '../worker/payment-methods.ts';
+import {coreportCheckoutUrl, PRICE_PER_PERIOD_CENTS} from '../worker/payment-methods.ts';
 
 const ids = Array.from({length: MAX_REFERRALS}, (_, i) => ICAN.fromBCAN('CB', String(i + 1).repeat(40)));
 
@@ -43,13 +43,13 @@ test('CorePort checkout includes canonical comma-separated referrals', () => {
 });
 
 const source = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8').replace(/^import .*;$/gm, '').replace('export default {', 'const worker = {');
-const context = vm.createContext({Response, Request, crypto, URL, Error, normalizeReferrals, mergeReferrals, coreportCheckoutUrl, PRICE_PER_MONTH_CENTS, COREPORT_BASE_URL: 'https://coreport.net', paymentSettings: () => ({coreport:true})});
+const context = vm.createContext({Response, Request, crypto, URL, Error, normalizeReferrals, mergeReferrals, coreportCheckoutUrl, PRICE_PER_PERIOD_CENTS, COREPORT_BASE_URL: 'https://coreport.net', paymentSettings: () => ({coreport:true})});
 vm.runInContext(transformSync(source, {loader:'ts'}).code, context);
 
 function setup() {
 	const db = new DatabaseSync(':memory:');
 	db.exec('PRAGMA foreign_keys = ON');
-	for (const name of ['0001_portal_initial.sql','0002_named_whitelists.sql','0003_notifications_and_whitelist_rules.sql','0004_account_referrals.sql']) db.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
+	for (const name of ['0001_portal_initial.sql','0002_named_whitelists.sql','0003_notifications_and_whitelist_rules.sql','0004_account_referrals.sql','0005_alias_lifecycle.sql','0006_thirty_day_billing.sql']) db.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8'));
 	db.exec("INSERT INTO user (id,name,email,createdAt,updatedAt) VALUES ('owner','Owner','owner@example.com',0,0)");
 	db.exec("INSERT INTO email_redirection (id,userId,sourceAddress,destinationAddress,createdAt,updatedAt) VALUES ('alias','owner','alias@onion.email','private@example.com',0,0)");
 	const env = {COREPORT_MERCHANT_CORE_ID:ids[0], DB:{
@@ -58,7 +58,7 @@ function setup() {
 			async first() {return db.prepare(sql).get(...args) ?? null;},
 			async all() {return {results:db.prepare(sql).all(...args)};},
 		};}};},
-		async batch(statements) {return Promise.all(statements);},
+		async batch(statements) {return Promise.all(statements.map(statement=>statement.run()));},
 	}};
 	return {db,env};
 }
@@ -76,6 +76,7 @@ test('later valid Core IDs append in order and follow CorePort renewals', async 
 		assert.equal((await context.saveAccountReferral(request(['invalid']),'owner',env)).status,400);
 		const checkout = await context.createOneTimePayment(new Request('https://onion.email/api/redirections/alias/extend',{method:'POST',body:JSON.stringify({months:1})}),'owner','alias',env);
 		assert.equal(checkout.status,201);
+		assert.equal(db.prepare("SELECT periodDays FROM redirection_payment WHERE userId='owner'").get().periodDays,30);
 		assert.equal(new URL((await checkout.json()).checkoutUrl).searchParams.get('ref'),[ids[1],ids[2],ids[3],ids[4],ids[0]].join(','));
 	} finally {db.close();}
 });

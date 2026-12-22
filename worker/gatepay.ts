@@ -50,7 +50,7 @@ export function gatePayCheckoutBody(orderId: string, months: number, customerId:
 		orderAmount: String(months * 10),
 		merchantUserId: customerId,
 		env: {terminalType: 'WEB'},
-		goods: {goodsName: `${months} month${months === 1 ? '' : 's'} for ${alias}`.slice(0, 160)},
+		goods: {goodsName: `${months} × 30 days for ${alias}`.slice(0, 160)},
 		chain,
 		fullCurrType,
 		returnUrl,
