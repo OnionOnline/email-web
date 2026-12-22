@@ -57,7 +57,7 @@ export default function Pricing(): React.JSX.Element {
 								</article>
 							))}
 						</div>
-						<p className={styles.formula}>Paid aliases × US$10 per 30 days. Available payment methods appear in your account. Existing prepaid time remains on your alias.</p>
+						<p className={styles.formula}>Paid aliases × US$10 per 30 days. Pay once for 12 periods (360 days) at US$100, or 24 periods (720 days) at US$190. Complete payment before a new alias becomes active.</p>
 					</div>
 				</section>
 			</main>

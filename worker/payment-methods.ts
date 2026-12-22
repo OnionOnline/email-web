@@ -1,7 +1,8 @@
 import {createRemoteJWKSet, flattenedVerify} from 'jose';
 import ICAN from '@blockchainhub/ican';
+import {oneTimePriceCents, PRICE_PER_PERIOD_CENTS} from '../src/lib/payment-pricing.js';
 
-export const PRICE_PER_PERIOD_CENTS = 1_000;
+export {oneTimePriceCents, PRICE_PER_PERIOD_CENTS};
 export const BILLING_PERIOD_DAYS = 30;
 const DAY_SECONDS = 86_400;
 export const COREPAY_BASE_URL = 'https://corepay.money';
@@ -50,7 +51,7 @@ export function corepayCheckoutUrl(base: string, merchantCoreId: string, intentI
 	const url = new URL('/link', secureBaseUrl(base));
 	url.searchParams.set('address', `ping:${merchantCoreId}`);
 	url.searchParams.set('currency', 'USD');
-	url.searchParams.set('amount', String(10 * months));
+	url.searchParams.set('amount', String(recurring ? PRICE_PER_PERIOD_CENTS / 100 : oneTimePriceCents(months) / 100));
 	url.searchParams.set('digitize', '1');
 	if (recurring) url.searchParams.set('rc', `${BILLING_PERIOD_DAYS}d`);
 	url.searchParams.set('org', 'Onion Email');
@@ -63,7 +64,7 @@ export function corepayCheckoutUrl(base: string, merchantCoreId: string, intentI
 export function coreportCheckoutUrl(base: string, merchantCoreId: string, orderId: string, months: number, webhookUrl: string, returnUrl: string, referrals: readonly string[] = []): string {
 	const url = new URL('/link', secureBaseUrl(base));
 	url.searchParams.set('id', merchantCoreId);
-	url.searchParams.set('amount', String(months * PRICE_PER_PERIOD_CENTS / 100));
+	url.searchParams.set('amount', String(oneTimePriceCents(months) / 100));
 	url.searchParams.set('currency', 'USD');
 	url.searchParams.set('settle', 'USDX');
 	url.searchParams.set('strict', '1');

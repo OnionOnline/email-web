@@ -31,7 +31,7 @@
 .corepassHelp { margin-top:1rem; color:#5f6d64; font-size:.8rem; line-height:1.5; }
 .corepassHelp > a { color:#d93732; font-weight:700; text-decoration:none; }
 .corepassHelp > a:hover { text-decoration:underline; }
-.corepassHelp .passkeySetupLink { display:block; margin-top:.8rem; padding-top:.8rem; border-top:1px solid rgba(23,33,27,.14); text-align:left; }
+.corepassHelp .passkeySetupLink { display:block; margin-top:.8rem; padding-top:.8rem; border-top:1px solid rgba(23,33,27,.14); text-align:center; }
 .corepassPanel { display:flex; flex-direction:column; align-items:center; gap:.9rem; }
 .corepassPanel h2 { margin:0; font-size:1.25rem; }
 .corepassPanel p { margin:0; color:#5f6d64; font-size:.88rem; line-height:1.5; }

@@ -1,3 +1,5 @@
+import {oneTimePriceCents} from '../src/lib/payment-pricing.js';
+
 const encoder = new TextEncoder();
 const GATEPAY_API_ORIGIN = 'https://openplatform.gateapi.io';
 
@@ -47,7 +49,7 @@ export function gatePayCheckoutBody(orderId: string, months: number, customerId:
 		merchantTradeNo: orderId,
 		currency: 'USDT',
 		payCurrency: 'USDT',
-		orderAmount: String(months * 10),
+		orderAmount: String(oneTimePriceCents(months) / 100),
 		merchantUserId: customerId,
 		env: {terminalType: 'WEB'},
 		goods: {goodsName: `${months} × 30 days for ${alias}`.slice(0, 160)},

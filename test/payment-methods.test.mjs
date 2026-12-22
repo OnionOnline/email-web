@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {FlattenedSign, exportJWK, generateKeyPair} from 'jose';
 import ICAN from '@blockchainhub/ican';
-import {addBillingPeriods, addCalendarMonths, addPaidPeriods, corepayCheckoutUrl, coreportCheckoutUrl, coreportSettlementMatches, paidAmountMatches, paymentSettings, verifyCorepaySignature, verifyCoreportSignature} from '../worker/payment-methods.ts';
+import {addBillingPeriods, addCalendarMonths, addPaidPeriods, corepayCheckoutUrl, coreportCheckoutUrl, coreportSettlementMatches, oneTimePriceCents, paidAmountMatches, paymentSettings, verifyCorepaySignature, verifyCoreportSignature} from '../worker/payment-methods.ts';
 
 const config = JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'));
 const corepayMerchant = 'CB675FFBDBB79C60F695C9F5B9DF2EC16FB8171EE13D';
@@ -68,6 +68,14 @@ test('new billing periods always credit 30 days, including at month boundaries',
 	assert.equal(addBillingPeriods(jan31, 12) - jan31, 360 * 86_400);
 	assert.equal(addPaidPeriods(jan31, 1, 30), addBillingPeriods(jan31, 1));
 	assert.equal(addPaidPeriods(jan31, 1, null), addCalendarMonths(jan31, 1));
+});
+
+test('one-time 12 and 24 period prices are discounted at every checkout', () => {
+	assert.equal(oneTimePriceCents(1),1000);
+	assert.equal(oneTimePriceCents(12),10000);
+	assert.equal(oneTimePriceCents(24),19000);
+	assert.equal(new URL(corepayCheckoutUrl('https://corepay.money',corepayMerchant,'order','alias@onion.email','https://onion.email/webhook',12,false)).searchParams.get('amount'),'100');
+	assert.equal(new URL(coreportCheckoutUrl('https://coreport.net',coreportMerchant,'order',24,'https://onion.email/webhook','https://onion.email/account')).searchParams.get('amount'),'190');
 });
 
 test('CorePort credits only a sufficient USDX settlement', () => {
