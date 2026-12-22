@@ -52,6 +52,7 @@ function passkeyResultError(error: {code?: string; message?: string}, fallback: 
 
 export default function CorePassLogin({pendingRegistration, mode, setMode}: {pendingRegistration: boolean; mode: CorePassMode; setMode: (mode: CorePassMode) => void}): React.JSX.Element {
 	const [busy, setBusy] = useState(false);
+	const [registrationCredentialId, setRegistrationCredentialId] = useState<string | null>(null);
 	const [error, setError] = useState<string>();
 	const [challenge, setChallenge] = useState<RestoreChallenge>();
 	const [selectedGuide, setSelectedGuide] = useState<(typeof PASSKEY_GUIDES)[number] | null>(null);
@@ -59,6 +60,7 @@ export default function CorePassLogin({pendingRegistration, mode, setMode}: {pen
 	const guideDialog = useRef<HTMLDialogElement>(null);
 	const guideReplayCount = useRef(0);
 	const pollActive = useRef(true);
+	const missingRegistrationChecks = useRef(0);
 
 	function navigate(next: CorePassMode): void {
 		setError(undefined);
@@ -88,9 +90,16 @@ export default function CorePassLogin({pendingRegistration, mode, setMode}: {pen
 				const response = await fetch('/api/corepass/status', {credentials: 'same-origin', cache: 'no-store'});
 				const data = response.ok ? await response.json() as {registered: boolean; coreId: string | null} : null;
 				if (active && pollActive.current && data?.registered && data.coreId) window.location.assign('/account');
-				else if (active && pollActive.current && !data) {
-					setError('We couldn’t finish creating your account. Please try again with CorePass.');
-					setMode('register');
+				else if (active && pollActive.current && registrationCredentialId) {
+					const result = await fetch(`/api/registration-result?credentialId=${encodeURIComponent(registrationCredentialId)}`, {cache:'no-store'});
+					const status = result.ok ? await result.json() as {code:string|null} : null;
+					if (status?.code === 'CORE_ID_TAKEN') {
+						setError('This Core ID already has an account. Sign in with CorePass, or recover the account if you lost its passkey.');
+						setMode('register');
+					} else if (!data && ++missingRegistrationChecks.current >= 3) {
+						setError('We couldn’t finish creating your account. Please try again with CorePass.');
+						setMode('register');
+					}
 				}
 			} catch {
 				// A brief network interruption should not discard a pending registration.
@@ -99,7 +108,7 @@ export default function CorePassLogin({pendingRegistration, mode, setMode}: {pen
 		void poll();
 		const timer = window.setInterval(() => void poll(), 2500);
 		return () => {active = false; window.clearInterval(timer);};
-	}, [mode]);
+	}, [mode, registrationCredentialId]);
 
 	useEffect(() => {
 		if (mode !== 'restore-wait' || !challenge) return;
@@ -137,12 +146,13 @@ export default function CorePassLogin({pendingRegistration, mode, setMode}: {pen
 	}
 
 	async function register(): Promise<void> {
-		setError(undefined); setBusy(true);
+		setError(undefined); setBusy(true); setRegistrationCredentialId(null); missingRegistrationChecks.current = 0;
 		try {
 			const started = await authClient.signIn.anonymous();
 			if (started.error) throw new Error(started.error.message || 'Could not start registration.');
 			const added = await authClient.passkey.addPasskey({name: 'CorePass'});
 			if (added.error) throw passkeyResultError(added.error, 'Could not add a CorePass passkey.');
+			setRegistrationCredentialId(added.data?.credentialID ?? null);
 			setMode('waiting');
 		} catch (cause) {
 			setError(errorMessage(cause, 'We couldn’t create your account. Please try again with CorePass.'));

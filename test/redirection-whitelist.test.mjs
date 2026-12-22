@@ -22,6 +22,7 @@ function setup() {
 	db.exec(readFileSync(new URL('../migrations/0002_named_whitelists.sql', import.meta.url), 'utf8'));
 	db.exec(readFileSync(new URL('../migrations/0003_notifications_and_whitelist_rules.sql', import.meta.url), 'utf8'));
 	db.exec(readFileSync(new URL('../migrations/0005_alias_lifecycle.sql', import.meta.url), 'utf8'));
+	db.exec(readFileSync(new URL('../migrations/0006_registration_result.sql', import.meta.url), 'utf8'));
 	db.exec("INSERT INTO user (id, name, email, createdAt, updatedAt) VALUES ('owner', 'Owner', 'owner@example.com', 0, 0)");
 	db.exec("INSERT INTO sender_whitelist (id, userId, name, createdAt) VALUES ('list-owner', 'owner', 'main', 0)");
 	db.exec("INSERT INTO email_redirection (id, userId, sourceAddress, destinationAddress, createdAt, updatedAt) VALUES ('existing', 'owner', 'existing@onion.email', 'private@example.com', 0, 0)");
@@ -338,5 +339,19 @@ test('expiry notices go to the forwarding destination once per day', async () =>
 		assert.equal(sent[0].to,'private@example.com');
 		assert.match(sent[0].text,/delivery|Delivery/);
 		assert.match(sent[0].text,/seven days/i);
+	} finally {db.close();}
+});
+
+
+test('registration status reports an existing Core ID only for the matching credential', async () => {
+	const {db,env}=setup();
+	try {
+		db.prepare("INSERT INTO registration_result (credentialId,code,createdAt) VALUES (?,'CORE_ID_TAKEN',?)").run('credential-reference-1234567890',Math.floor(Date.now()/1000));
+		const request=new Request('https://onion.email/api/registration-result?credentialId=credential-reference-1234567890');
+		const response=await context.handleApi(request,env);
+		assert.equal(response.status,200);
+		assert.deepEqual(JSON.parse(JSON.stringify(await response.json())),{code:'CORE_ID_TAKEN'});
+		const missing=await context.handleApi(new Request('https://onion.email/api/registration-result?credentialId=another-reference-1234567890'),env);
+		assert.deepEqual(JSON.parse(JSON.stringify(await missing.json())),{code:null});
 	} finally {db.close();}
 });

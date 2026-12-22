@@ -864,6 +864,12 @@ async function deleteWhitelistEntry(userId: string, listId: string, id: string, 
 
 async function handleApi(request: Request, env: AuthEnv): Promise<Response> {
 	const url = new URL(request.url);
+	if (url.pathname === '/api/registration-result' && request.method === 'GET') {
+		const credentialId=url.searchParams.get('credentialId');
+		if (!credentialId || credentialId.length < 20 || credentialId.length > 512) return json({error:'Invalid registration reference.'},400);
+		const result=await env.DB.prepare('SELECT code FROM registration_result WHERE credentialId=? AND createdAt>?').bind(credentialId,Math.floor(Date.now()/1000)-3600).first<{code:string}>();
+		return json({code:result?.code??null});
+	}
 	if (url.pathname === '/api/payment-methods' && request.method === 'GET') return json({methods: paymentSettings(env), pricePerMonthCents: PRICE_PER_MONTH_CENTS});
 	if (url.pathname === '/api/payments/corepay/webhook' && request.method === 'POST') return handleCorepayWebhook(request, env);
 	if (url.pathname === '/api/payments/coreport/webhook' && request.method === 'POST') return handleCoreportWebhook(request, env);
@@ -972,7 +978,20 @@ export default {
 	async fetch(request, env): Promise<Response> {
 		const pathname = new URL(request.url).pathname;
 		if (pathname === '/webauthn/data' || pathname.startsWith('/webauthn/restore')) {
+			let credentialId: string | null = null;
+			if (pathname === '/webauthn/data' && request.method === 'POST' && Number(request.headers.get('Content-Length') || 0) <= 16_384) {
+				try {
+					const body = await request.clone().json() as {credentialId?: unknown};
+					if (typeof body.credentialId === 'string' && body.credentialId.length >= 20 && body.credentialId.length <= 512) credentialId = body.credentialId;
+				} catch {/* The auth handler validates the request. */}
+			}
 			const response = await handlePasskeyDataRoute(request, {handler: createAuth(request, env).handler, basePath: '/api/auth'});
+			if (response && credentialId && response.status === 409) {
+				try {
+					const result = await response.clone().json() as {code?: unknown};
+					if (result.code === 'CORE_ID_TAKEN') await env.DB.prepare("INSERT OR REPLACE INTO registration_result (credentialId,code,createdAt) VALUES (?,'CORE_ID_TAKEN',?)").bind(credentialId,Math.floor(Date.now()/1000)).run();
+				} catch (error) {console.error(JSON.stringify({event:'registration_result_write_failed',error:error instanceof Error?error.message:String(error)}));}
+			}
 			if (response) return response;
 		}
 		if (pathname.startsWith('/api/auth/')) return createAuth(request, env).handler(request);
@@ -983,5 +1002,6 @@ export default {
 		const scheduledAt=Math.floor(controller.scheduledTime/1000);
 		await sendLifecycleNotices(env,scheduledAt);
 		await deleteExpiredAliases(env,scheduledAt);
+		await env.DB.prepare('DELETE FROM registration_result WHERE createdAt < ?').bind(scheduledAt-3600).run();
 	},
 } satisfies ExportedHandler<AuthEnv>;
