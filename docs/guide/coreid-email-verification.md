@@ -59,6 +59,6 @@ This process describes the protocol; **current clients do not perform it automat
 
 ## Delivery limits
 
-The service forwards the original MIME message and cannot remove arbitrary incoming headers in its current delivery path. It rejects malformed Core ID addresses instead of forwarding them. It leaves a valid `X-Coreid` and `X-Coreid-Proof` unchanged. The proof may be missing, malformed, forged, or for a different key; the service does not check it.
+The service rejects malformed Core ID addresses before delivery. It carries a valid `X-Coreid` and `X-Coreid-Proof` unchanged, along with the encrypted MIME body. Depending on the delivery path, outer sender, recipient, reply, and authentication headers may be rewritten. The proof may be missing, malformed, forged, or for a different key; the service does not check it.
 
 For outgoing header setup, see [Email headers](/docs/guide/custom-headers). For rejection codes, see [Error codes](/docs/guide/error-codes).
