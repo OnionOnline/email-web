@@ -1,4 +1,5 @@
 {
+	// Destination account staging: enable the domain and scheduled jobs during cutover.
 	"$schema": "./node_modules/wrangler/config-schema.json",
 	"name": "onionemail-web",
 	"main": "./worker/index.ts",
