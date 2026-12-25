@@ -12,7 +12,7 @@ In your [account](/account), create a redirection or click **Edit** beside an ex
 
 | Mode | Behavior |
 | --- | --- |
-| **Default whitelist (default)** | Use the portal's built-in senders, including the examples below, plus any operator-configured defaults. |
+| **Default whitelist (default)** | Use the built-in senders, including the examples below. |
 | **Off** | Disable whitelisting for this alias. Every sender must pass the configured encryption check, and the signature check if this alias requires it. |
 | **Custom** | Select one of your named sender lists for this alias. Other aliases may use the same list or a different one. Portal defaults are not included. |
 
@@ -43,6 +43,7 @@ Custom regex patterns must contain `@`, use supported RE2 syntax, and match the 
 - `gitlab@mg.gitlab.com`
 - `gmail-noreply@google.com`
 - `info@x.com`
+- `keyserver@keys.openpgp.org`
 - `no-reply@accounts.google.com`
 - `no-reply@cc.aol.com`
 - `no-reply@cc.yahoo-inc.com`
@@ -60,6 +61,4 @@ Custom regex patterns must contain `@`, use supported RE2 syntax, and match the 
 - `verify@keys.pgp.com`
 - `website@huggingface.co`
 
-The pattern entry is a regular expression: `\+` matches a literal plus sign, `[a-f0-9]+` matches one or more lowercase hexadecimal characters, and `\.` matches a literal dot. Unlike custom regex entries, this built-in pattern is **not anchored** in the worker. It can match a longer envelope sender containing that text, and its matching is case-sensitive. Built-in and operator-added plain addresses also use exact, case-sensitive comparison; custom email entries ignore letter case.
-
-Operators may configure additional sender addresses. A service-wide whitelist switch can disable these exceptions for every alias, regardless of its selected mode.
+The pattern entry is a regular expression: `\+` matches a literal plus sign, `[a-f0-9]+` matches one or more lowercase hexadecimal characters, and `\.` matches a literal dot. It must match the complete envelope sender. Built-in plain addresses also use exact address matching. Letter case is ignored for built-in and custom sender matches.
