@@ -8,13 +8,13 @@ An Onion Email alias is a public receiving address that forwards accepted mail t
 
 ## Set up your address
 
-1. Sign in to your [Onion Email account](/account) and select **New redirection**.
+1. Sign in to your [Onion Email account](/account) and select **Order new alias**.
 2. Choose an available, plain `@onion.email` address, such as `firstname.lastname@onion.email`. The alias itself cannot contain `+`. Operational names such as `admin`, `postmaster`, and `notifications`, placeholders such as `name` and `username`, and pronouns such as `you`, `me`, and `their` are reserved and cannot be ordered.
 3. Enter the plain destination address that should receive accepted mail. It cannot contain `+` and must be different from the alias.
-4. Choose whether to **Forward + addressing**, require an email signature, or use the **Default**, **Off**, or **Custom** [sender whitelist](whitelisted-senders.md). Signing is optional by default. A matching whitelisted sender bypasses the normal checks.
+4. Choose whether to keep the `+` tag in the forwarding header, require an email signature, or use the **Default**, **Off**, or **Custom** [sender whitelist](whitelisted-senders.md). Signing is optional by default. A matching whitelisted sender bypasses the normal checks.
 5. Continue to payment with CorePay (recurring or one-time) or CorePort (one-time). The address is not held during checkout. The first verified payment to claim it creates the alias and starts delivery. If another payment gets the address first, return to **Order new alias** to choose a different address for your paid order. Sponsored aliases are active without payment.
 
-The destination must be registered and verified for delivery. The portal does not do this automatically. Contact Onion Email support if your address has not been registered, then complete the verification email you receive. Until verification is complete, the service cannot forward messages to it. The sender normally needs your OpenPGP public key to encrypt a message you can read. See [How to send encrypted email](/docs/send).
+The destination must be verified before payment or a destination change. The portal checks its status and can request a verification email for a new address. Open the link and return to check again. An address verified earlier is accepted while it remains registered. Until verification is complete, the service cannot forward messages to it. The sender normally needs your OpenPGP public key to encrypt a message you can read. See [How to send encrypted email](/docs/send).
 
 ## Plus addressing
 
@@ -25,7 +25,7 @@ first.last+shopping@onion.email
 first.last+newsletters@onion.email
 ```
 
-Both addresses use the settings of `first.last@onion.email`. The service records the complete incoming address in an `X-Forwarded-To` header. If **Forward + addressing** is enabled, it attempts to send `first.last+shopping@onion.email` to `private+shopping@example.com`; otherwise, it sends to your plain destination address. The tagged destination must be verified for delivery. A dedicated routing rule for an exact plus address can take precedence over the base alias.
+Both addresses use the settings of `first.last@onion.email` and forward to the same verified base destination, such as `private@example.com`. If **Keep + tag in forwarding header** is enabled, `X-Forwarded-To` contains the complete tagged Onion Email address. Otherwise, that header contains only the base alias. A dedicated routing rule for an exact plus address can take precedence over the base alias.
 
 The encryption and signature settings also apply to plus-address variants. Whitelisted senders can bypass these checks when that alias uses Default or Custom mode.
 

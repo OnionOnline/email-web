@@ -11,10 +11,10 @@ If you want to compose encrypted messages in a browser, see the [Onion Email ext
 ## Receiving setup
 
 1. Receive mail at the destination address you enter in your [Onion Email account](/account).
-2. Ask Onion Email support to register your destination if it has not been arranged, then complete the verification email you receive. The portal does not register or verify the address for you. The service cannot forward to an unverified destination.
+2. The portal checks whether your destination is verified. For a new address, request a verification email in the portal and open the link it contains. An address verified earlier can be reused while it remains registered. The service cannot forward to an unverified destination.
 3. Let you open encrypted messages in a compatible OpenPGP app if you want to read their contents. The forwarding service does not decrypt them for you.
 
-The portal accepts plain destination email addresses without `+` tags. If you want `name+tag@onion.email` to reach `private+tag@example.com`, enable **Forward + addressing** on that alias. The service then tries to forward to the tagged destination, which must also be verified for delivery. Otherwise, it forwards to the plain destination address.
+The portal accepts plain destination email addresses without `+` tags. Mail to `name+tag@onion.email` always goes to the verified base destination, such as `private@example.com`. Enable **Keep + tag in forwarding header** if you want the complete Onion Email recipient in `X-Forwarded-To`.
 
 ## Sending from an Onion Email address
 

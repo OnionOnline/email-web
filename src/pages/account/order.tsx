@@ -7,7 +7,8 @@ import {ArrowLeft, CreditCard, ExternalLink, X} from 'lucide-react';
 import {authClient, getAuthUser} from '../../lib/auth-client';
 import {oneTimePriceCents, PRICE_PER_PERIOD_CENTS} from '../../lib/payment-pricing';
 import {parsePendingReferrals, REFERRAL_STORAGE_KEY} from '../../lib/referrals';
-import {api, EMPTY_FORM, RedirectionForm, type FormState} from './aliases';
+import DestinationVerificationDialog from '../../components/DestinationVerificationDialog';
+import {api, ApiError, checkDestination, EMPTY_FORM, RedirectionForm, type FormState} from './aliases';
 import styles from '../account.module.css';
 
 type Purchase = {id:string;sourceAddress:string;destinationAddress:string;provider:string;periods:number;status:'pending'|'address_taken';checkoutUrl:string;createdAt:number;paidAt:number|null};
@@ -20,6 +21,8 @@ function OrderContent(): React.JSX.Element {
 	const [error, setError] = useState<string>();
 	const [orderForm, setOrderForm] = useState<FormState|null>(null);
 	const [paymentOpen, setPaymentOpen] = useState(false);
+	const [verification, setVerification] = useState<{email:string;status:'missing'|'pending'|'sent'}|null>(null);
+	const [verificationError, setVerificationError] = useState<string>();
 	const [method, setMethod] = useState<Method>('coreport');
 	const [periods, setPeriods] = useState(12);
 	const [methods, setMethods] = useState({coreport:false,corepay:false});
@@ -35,7 +38,8 @@ function OrderContent(): React.JSX.Element {
 	},[user?.id]);
 	if (isPending) return <div className={styles.center}>Loading your account…</div>;
 	if (!user || user.isAnonymous) return <div className={styles.center}><h1>Sign in required</h1><Link className={styles.primaryLink} to="/login">Sign in</Link></div>;
-	function prepare(form:FormState):Promise<void>{setError(undefined);setOrderForm(form);setPaymentOpen(true);return Promise.resolve();}
+	async function prepare(form:FormState):Promise<void>{setBusy(true);setError(undefined);setOrderForm(form);try{const result=await checkDestination(form.destinationAddress,'request');if(result.status==='verified'||result.status==='disabled')setPaymentOpen(true);else{setVerification({email:result.email,status:result.status});setVerificationError(undefined);}}catch(cause){setError(cause instanceof Error?cause.message:'Could not check the forwarding address.');}finally{setBusy(false);}}
+	async function continueVerification(action:'check'|'request'):Promise<void>{if(!verification)return;setBusy(true);setVerificationError(undefined);try{const result=await checkDestination(verification.email,action);if(result.status==='verified'||result.status==='disabled'){setVerification(null);setPaymentOpen(true);}else{setVerification({email:result.email,status:result.status});if(action==='check')setVerificationError('This address is still awaiting verification. Open the link in your inbox, then try again.');}}catch(cause){setVerificationError(cause instanceof Error?cause.message:'Could not check verification.');}finally{setBusy(false);}}
 	async function checkout():Promise<void>{
 		if(!orderForm)return;
 		setBusy(true);setError(undefined);
@@ -44,7 +48,7 @@ function OrderContent(): React.JSX.Element {
 			if(method==='coreport'){try{const stored=sessionStorage.getItem(REFERRAL_STORAGE_KEY);const parsed=stored?parsePendingReferrals(JSON.parse(stored)):null;referrals=parsed?.referrals;}catch{/* Storage is optional. */}}
 			const result=await api<{checkoutUrl:string}>('/api/alias-purchases',{method:'POST',body:JSON.stringify({form:orderForm,provider:method,periods,...(referrals?{referrals}:{})})});
 			window.location.assign(result.checkoutUrl);
-		}catch(cause){setError(cause instanceof Error?cause.message:'Could not open checkout.');setBusy(false);}
+		}catch(cause){if(cause instanceof ApiError&&cause.code==='DESTINATION_VERIFICATION_REQUIRED'){setPaymentOpen(false);setVerification({email:cause.email??orderForm.destinationAddress,status:cause.verificationStatus??'pending'});setVerificationError(undefined);}else setError(cause instanceof Error?cause.message:'Could not open checkout.');setBusy(false);}
 	}
 	async function claim(purchase:Purchase):Promise<void>{
 		setBusy(true);setError(undefined);
@@ -72,6 +76,7 @@ function OrderContent(): React.JSX.Element {
 			<p className={styles.paymentHint}>The address is assigned when payment is verified. If another payment gets it first, you can choose a different address without paying again.</p>
 			{error&&<p className={styles.paymentError} role="alert">{error}</p>}<div className={styles.paymentActions}><button type="button" className={styles.secondary} disabled={busy} onClick={()=>setPaymentOpen(false)}>Cancel</button><button type="button" className={styles.primary} disabled={busy} onClick={()=>void checkout()}><CreditCard size={17} aria-hidden="true"/>{busy?'Opening checkout…':'Continue to checkout'}</button></div>
 		</section></div>}
+		{verification&&<DestinationVerificationDialog email={verification.email} status={verification.status} busy={busy} error={verificationError} onCancel={()=>{setVerification(null);setVerificationError(undefined);}} onCheck={()=>void continueVerification('check')} onRequest={()=>void continueVerification('request')}/>}
 	</div></div></main>;
 }
 

@@ -40,6 +40,7 @@
 		"crons": []
 	},
 	"vars": {
+		"EMAIL_ROUTING_ACCOUNT_ID": "117390a7f7f959ba882daa5c127c6907",
 		"BETTER_AUTH_URL": "https://onion.email",
 		"COREPAY_ENABLED": "true",
 		"COREPAY_MERCHANT_CORE_ID": "CB675FFBDBB79C60F695C9F5B9DF2EC16FB8171EE13D",
@@ -84,6 +85,7 @@
 				}
 			],
 			"vars": {
+				"EMAIL_ROUTING_ACCOUNT_ID": "117390a7f7f959ba882daa5c127c6907",
 				"BETTER_AUTH_URL": "https://onionemail-web-dev.rastislav.workers.dev",
 				"COREPAY_ENABLED": "true",
 				"COREPAY_MERCHANT_CORE_ID": "CB675FFBDBB79C60F695C9F5B9DF2EC16FB8171EE13D",

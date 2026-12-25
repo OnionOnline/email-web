@@ -56,6 +56,14 @@ The CorePass Android, iOS, and Flutter enrichment checks in `new-corepass` also 
 
 The Better Auth secret should contain at least 32 random characters. Never commit `.dev.vars`.
 
+### Destination verification for forwarding
+
+The destination account uses `event.forward()` in the email gateway. Every forwarding mailbox must be registered and verified in that Cloudflare account. The portal's `EMAIL_ROUTING_ACCOUNT_ID` variable enables status checks before a new paid order or destination change. Store a separate `EMAIL_ROUTING_API_TOKEN` Worker secret on `onionemail-web` and `onionemail-web-dev`; the token needs only **Email Routing Addresses Read** and **Email Routing Addresses Write** on that account. Do not put the token in source control. If the account ID is configured but the secret or API is unavailable, the portal fails closed for new orders and destination changes.
+
+The portal checks both current and previously verified address records via the Email Routing API. A previously verified address is reusable while it remains registered. Missing addresses can be registered through the verification popup, which sends the provider's verification email. Pending addresses are not created again automatically. The portal limits new verification requests to five per account user and fifty total in 24 hours. Migration `0009_destination_verification.sql` provides the rate-limit table. Existing alias destinations show their current verification status in the account area.
+
+The gateway always forwards to the verified base destination address. For incoming `name+tag@onion.email`, an enabled `preservePlus` option keeps that full recipient in `X-Forwarded-To`; it does not append the tag to the destination mailbox. This avoids creating a new unverified forwarding address for every tag.
+
 Each paid alias costs US$10 per month. CorePay supports recurring payments and CorePort supports prepaid months; Stripe and Gate Pay are disabled. The account page only shows enabled and configured methods. Existing paid time is retained, and payment webhooks remain available for existing obligations. See [Payment methods](docs/guide/payment-methods.md) for provider-specific behavior.
 
 Existing KV redirections are migrated to D1 manually. The KV namespace can be retained for rollback, but neither application reads it after cutover.

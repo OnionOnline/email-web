@@ -10,6 +10,7 @@ import Stripe from 'stripe';
 import {GRACE_SECONDS, RETENTION_SECONDS, expectedPrice, invoiceSubscriptionId, paidInvoicePeriodEnd, stripeClient, subscriptionPeriodEnd, verifiedStripeEvent} from './billing';
 import {addPaidPeriods, COREPAY_BASE_URL, COREPORT_BASE_URL, corepayCheckoutUrl, coreportCheckoutUrl, coreportSettlementMatches, oneTimePriceCents, paidAmountMatches, paymentSettings, PRICE_PER_PERIOD_CENTS, verifyCorepaySignature, verifyCoreportSignature} from './payment-methods';
 import {gatePayAmountMatches, gatePayCashierUrl, gatePayCheckoutBody, gatePayPaidOrderMatches, gatePayRequest, verifyGatePayCallback, type GatePayConfig} from './gatepay';
+import {DestinationVerificationError, destinationStatus, destinationStatuses, requestDestinationVerification} from './destination-verification';
 
 type AuthEnv = Env & {
 	BETTER_AUTH_URL?: string;
@@ -30,6 +31,8 @@ type AuthEnv = Env & {
 	GATEPAY_CHAIN?: string;
 	GATEPAY_FULL_CURR_TYPE?: string;
 	GATEPAY_API_BASE_URL?: string;
+	EMAIL_ROUTING_ACCOUNT_ID?: string;
+	EMAIL_ROUTING_API_TOKEN?: string;
 };
 
 type RedirectionRow = {
@@ -202,6 +205,38 @@ function normalizeAddress(value: unknown): string | null {
 	return address;
 }
 
+function normalizeDestinationAddress(value: unknown): string | null {
+	const address = normalizeAddress(value);
+	return address && address.length <= 90 ? address : null;
+}
+
+async function requireVerifiedDestination(env: AuthEnv, email: string): Promise<Response | null> {
+	try {
+		const status = await destinationStatus(env, email);
+		if (status === 'verified' || status === 'disabled') return null;
+		return json({code: 'DESTINATION_VERIFICATION_REQUIRED', email, status, error: 'Verify this forwarding destination before continuing.'}, 409);
+	} catch (error) {
+		if (error instanceof DestinationVerificationError) return json({error: error.message}, error.status);
+		throw error;
+	}
+}
+
+async function checkOrRequestDestination(request: Request, userId: string, env: AuthEnv): Promise<Response> {
+	if (request.headers.get('Origin') && request.headers.get('Origin') !== new URL(request.url).origin) return json({error: 'Invalid request origin.'}, 403);
+	let body: {email?: unknown; action?: unknown};
+	try {body = await request.json();} catch {return json({error: 'Enter a destination email address.'}, 400);}
+	const email = normalizeDestinationAddress(body?.email);
+	if (!email) return json({error: 'Use a plain destination email address of at most 90 characters.'}, 400);
+	if (body.action !== 'check' && body.action !== 'request') return json({error: 'Choose a verification action.'}, 400);
+	try {
+		const status = body.action === 'request' ? await requestDestinationVerification(env, userId, email) : await destinationStatus(env, email);
+		return json({email, status});
+	} catch (error) {
+		if (error instanceof DestinationVerificationError) return json({error: error.message}, error.status);
+		throw error;
+	}
+}
+
 function isReservedSourceAddress(address: string): boolean {
 	if (RESERVED_ADDRESS_WHITELIST.has(address)) return false;
 	return RESERVED_LOCAL_PARTS.has(address.slice(0, address.indexOf('@')));
@@ -257,7 +292,9 @@ function serializeRedirection(row: RedirectionRow) {
 
 async function listRedirections(userId: string, env: AuthEnv): Promise<Response> {
 	const result = await env.DB.prepare(`SELECT r.id, r.sourceAddress, r.destinationAddress, r.preservePlus, r.allowWhitelist, r.whitelistMode, r.whitelistId, r.requireSignature, r.sponsored, r.sponsored_level, r.expiresAt, r.createdAt, r.updatedAt, s.status AS subscriptionStatus, s.graceUntil, s.currentPeriodEnd, s.cancelAtPeriodEnd, s.periodDays AS subscriptionPeriodDays, s.provider FROM email_redirection r LEFT JOIN alias_subscription s ON s.redirectionId = r.id WHERE r.userId = ? AND r.pendingPayment = 0 ORDER BY r.createdAt DESC`).bind(userId).all<RedirectionRow>();
-	return json({redirections: result.results.map(serializeRedirection)});
+	const addresses = result.results.map(row => row.destinationAddress);
+	const statuses = await destinationStatuses(env, addresses).catch(() => Object.fromEntries(addresses.map(address => [address.toLowerCase(), 'unknown' as const])));
+	return json({redirections: result.results.map(row => ({...serializeRedirection(row), destinationVerification: statuses[row.destinationAddress.toLowerCase()] ?? 'unknown'}))});
 }
 
 async function listAliasPurchases(userId: string, env: AuthEnv): Promise<Response> {
@@ -285,12 +322,14 @@ async function createAliasPurchase(request: Request, userId: string, env: AuthEn
 	const whitelistId = whitelistMode === 'custom' ? form.whitelistId : null;
 	if (whitelistMode === 'custom' && (typeof whitelistId !== 'string' || !await env.DB.prepare('SELECT 1 FROM sender_whitelist WHERE id = ? AND userId = ?').bind(whitelistId, userId).first())) return json({error: 'Select one of your sender whitelists.'}, 400);
 	const sourceAddress = normalizeAddress(form.sourceAddress);
-	const destinationAddress = normalizeAddress(form.destinationAddress);
+	const destinationAddress = normalizeDestinationAddress(form.destinationAddress);
 	const sourceError = validateSourceAddress(sourceAddress);
 	if (sourceError) return sourceError;
 	if (!sourceAddress) return json({error: 'Enter a valid Onion Email address.'}, 400);
 	if (!destinationAddress || sourceAddress === destinationAddress) return json({error: 'Choose a different plain destination email address.'}, 400);
 	if (await env.DB.prepare('SELECT 1 FROM email_redirection WHERE sourceAddress = ?').bind(sourceAddress).first()) return json({error: 'That Onion Email address is already in use.'}, 409);
+	const verificationError = await requireVerifiedDestination(env, destinationAddress);
+	if (verificationError) return verificationError;
 	const id = crypto.randomUUID();
 	const now = Math.floor(Date.now() / 1000);
 	const amountCents = provider === 'corepay_recurring' ? PRICE_PER_PERIOD_CENTS : oneTimePriceCents(periods);
@@ -388,17 +427,21 @@ async function updateRedirection(request: Request, userId: string, id: string, e
 	if (body.requireSignature !== undefined && typeof body.requireSignature !== 'boolean') return json({error: 'Signature preference must be a boolean.'}, 400);
 	if (body.whitelistMode !== undefined && (typeof body.whitelistMode !== 'string' || !['default', 'off', 'custom'].includes(body.whitelistMode))) return json({error: 'Choose default, off, or custom whitelist.'}, 400);
 	const whitelistMode = body.whitelistMode as string | undefined ?? (body.allowWhitelist === undefined ? undefined : body.allowWhitelist ? 'default' : 'off');
-	const current = await env.DB.prepare('SELECT whitelistMode, whitelistId FROM email_redirection WHERE id = ? AND userId = ? AND pendingPayment = 0').bind(id, userId).first<{whitelistMode:string;whitelistId:string|null}>();
+	const current = await env.DB.prepare('SELECT whitelistMode, whitelistId, destinationAddress FROM email_redirection WHERE id = ? AND userId = ? AND pendingPayment = 0').bind(id, userId).first<{whitelistMode:string;whitelistId:string|null;destinationAddress:string}>();
 	if (!current) return json({error: 'Redirection not found.'}, 404);
 	const nextMode = whitelistMode ?? current.whitelistMode;
 	const whitelistId = nextMode === 'custom' ? body.whitelistId ?? current.whitelistId : null;
 	if (nextMode === 'custom' && (typeof whitelistId !== 'string' || !(await env.DB.prepare('SELECT id FROM sender_whitelist WHERE id = ? AND userId = ?').bind(whitelistId, userId).first()))) return json({error: 'Select one of your sender whitelists.'}, 400);
 	const sourceAddress = normalizeAddress(body.sourceAddress);
-	const destinationAddress = normalizeAddress(body.destinationAddress);
+	const destinationAddress = normalizeDestinationAddress(body.destinationAddress);
 	const sourceError = validateSourceAddress(sourceAddress);
 	if (sourceError) return sourceError;
 	if (!destinationAddress) return json({error: 'Use a plain destination email address without + addressing.'}, 400);
 	if (sourceAddress === destinationAddress) return json({error: 'Source and destination addresses must be different.'}, 400);
+	if (destinationAddress !== current.destinationAddress) {
+		const verificationError = await requireVerifiedDestination(env, destinationAddress);
+		if (verificationError) return verificationError;
+	}
 	try {
 		const result = await env.DB.prepare(`UPDATE email_redirection SET sourceAddress = ?, destinationAddress = ?, preservePlus = ?, allowWhitelist = COALESCE(?, allowWhitelist, 1), whitelistMode = COALESCE(?, whitelistMode), whitelistId = ?, requireSignature = COALESCE(?, requireSignature), updatedAt = ? WHERE id = ? AND userId = ? AND pendingPayment = 0`).bind(sourceAddress, destinationAddress, body.preservePlus === true ? 1 : 0, whitelistMode === undefined ? null : whitelistMode === 'off' ? 0 : 1, whitelistMode ?? null, whitelistId, body.requireSignature === undefined ? null : body.requireSignature ? 1 : 0, Math.floor(Date.now() / 1000), id, userId).run();
 		if (result.meta.changes !== 1) return json({error: 'Redirection not found.'}, 404);
@@ -1027,6 +1070,7 @@ async function handleApi(request: Request, env: AuthEnv): Promise<Response> {
 	const user = await getUser(request, env);
 	if (!user) return json({error: 'Authentication required.'}, 401);
 	if (url.pathname === '/api/referral' && request.method === 'POST') return saveAccountReferral(request, user.id, env);
+	if (url.pathname === '/api/destination-verification' && request.method === 'POST') return checkOrRequestDestination(request, user.id, env);
 	if (url.pathname === '/api/notification-email' && request.method === 'GET') return getNotificationEmail(user.id,env);
 	if (url.pathname === '/api/notification-email' && request.method === 'PUT') return setNotificationEmail(request,user.id,env);
 	if (url.pathname === '/api/notification-email' && request.method === 'DELETE') return deleteNotificationEmail(user.id,env);
