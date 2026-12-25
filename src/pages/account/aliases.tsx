@@ -3,7 +3,7 @@ import BrowserOnly from '@docusaurus/BrowserOnly';
 import Head from '@docusaurus/Head';
 import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
-import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, CreditCard, ExternalLink, Mail, Pencil, Plus, Trash2, X} from 'lucide-react';
+import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Check, ChevronDown, ChevronLeft, ChevronRight, CreditCard, ExternalLink, Mail, Pencil, Plus, Trash2, X} from 'lucide-react';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import DestinationVerificationDialog from '../../components/DestinationVerificationDialog';
 import {authClient, getAuthUser} from '../../lib/auth-client';
@@ -225,6 +225,7 @@ function Portal():React.JSX.Element{
 	const[paymentChoice,setPaymentChoice]=useState<PaymentChoice>('corepay-once');
 	const[paymentPeriods,setPaymentPeriods]=useState(12);
 	const[paymentError,setPaymentError]=useState<string>();
+	const[openActionsId,setOpenActionsId]=useState<string|null>(null);
 	const[aliasSort,setAliasSort]=useState<'expiry'|'address-asc'|'address-desc'>('expiry');
 	const[aliasFilter,setAliasFilter]=useState<string|null>(null);
 	const[aliasPage,setAliasPage]=useState(1);
@@ -236,6 +237,7 @@ function Portal():React.JSX.Element{
 	const filteredRedirections=useMemo(()=>activeAliasFilter===null?sortedRedirections:sortedRedirections.filter(item=>aliasInitial(item.sourceAddress)===activeAliasFilter),[sortedRedirections,activeAliasFilter]);
 	const aliasPageCount=Math.max(1,Math.ceil(filteredRedirections.length/aliasPageSize));
 	useEffect(()=>{setAliasPage(page=>Math.min(page,aliasPageCount));},[aliasPageCount]);
+	useEffect(()=>{setOpenActionsId(null);},[aliasFilter,aliasPage,aliasPageSize,aliasSort]);
 	const currentAliasPage=Math.min(aliasPage,aliasPageCount);
 	const pageRedirections=filteredRedirections.slice((currentAliasPage-1)*aliasPageSize,currentAliasPage*aliasPageSize);
 	const canSubscribe=(item:Redirection)=>methods.corepay&&item.orderable&&(item.subscriptionStatus==='checkout_pending'&&item.paymentProvider==='corepay'||item.paymentProvider!=='corepay'&&(!item.subscriptionStatus||['canceled','incomplete_expired'].includes(item.subscriptionStatus)));
@@ -274,15 +276,18 @@ function Portal():React.JSX.Element{
 			<td><div className={styles.aliasTableCell}><strong>{item.sourceAddress}</strong>{item.subaddressCount>0&&<small>{item.subaddressCount} custom {item.subaddressCount===1?'tag':'tags'}{item.unverifiedSubaddressCount>0?` · ${item.unverifiedSubaddressCount} need verification`:''}</small>}{item.preservePlus&&<small>+ tag kept in forwarding header</small>}{item.whitelistMode==='custom'&&<small>Whitelist: {whitelists.find(list=>list.id===item.whitelistId)?.name??'Unavailable'}</small>}</div></td>
 			<td><div className={styles.aliasTableCell}><span>{item.destinationAddress}</span>{item.destinationVerification==='verified'&&<small>Verified for forwarding</small>}{(item.destinationVerification==='missing'||item.destinationVerification==='pending')&&<small>Verification required before forwarding</small>}{item.destinationVerification==='unknown'&&<small>Verification status unavailable</small>}</div></td>
 			<td><div className={`${styles.aliasTableCell} ${item.active?styles.active:styles.expired}`}>{item.sponsored?<><strong>{item.sponsoredLevel===1?'Free sponsored':item.sponsoredLevel===2?'Early adopter':'Sponsored'}</strong><span>No payment required</span></>:<><strong>{!item.active?'Delivery paused':item.subscriptionStatus==='checkout_pending'?'Checkout pending':item.subscriptionStatus==='active'&&item.active&&!item.cancelAtPeriodEnd?'Subscribed':item.active?`${item.remainingDays} days left`:'Inactive'}</strong><span>{item.graceUntil?`Access until ${new Date(item.graceUntil).toLocaleDateString()}`:item.cancelAtPeriodEnd&&item.expiresAt?`Ends ${new Date(item.expiresAt).toLocaleDateString()}`:item.expiresAt?`Expires ${new Date(item.expiresAt).toLocaleDateString()}`:hasPaymentMethods?'Payment required':'Payments unavailable'}</span></>}</div></td>
-			<td><div className={styles.rowActions}>
-				{(item.destinationVerification==='missing'||item.destinationVerification==='pending')&&<button disabled={busy} onClick={()=>{setVerification({email:item.destinationAddress,status:item.destinationVerification==='missing'?'missing':'pending'});setVerificationError(undefined);}}>Verify destination</button>}
-				<button disabled={busy} onClick={()=>setSubaddressAlias(item)}><Mail size={16} aria-hidden="true"/>Subaddresses</button>
-				<button onClick={()=>setFormMode(item.id)}><Pencil size={16} aria-hidden="true"/>Edit</button>
-				{!item.sponsored&&<>
-					{!item.orderable?<span className={styles.providerNote}>Reserved address · new orders unavailable</span>:null}
-					{item.orderable&&(canPayOnce(item)||canSubscribe(item))?<button className={styles.payButton} disabled={busy} onClick={()=>openPayment(item)}><CreditCard size={16} aria-hidden="true"/>Payment</button>:null}
-				</>}
-				<button className={styles.danger} disabled={busy} onClick={()=>setConfirmingAlias(item)}><Trash2 size={16} aria-hidden="true"/>Remove</button>
+			<td><div className={styles.aliasActions} onKeyDown={event=>{if(event.key==='Escape')setOpenActionsId(null);}}>
+				{(item.destinationVerification==='missing'||item.destinationVerification==='pending')&&<button type="button" className={styles.aliasVerifyButton} disabled={busy} onClick={()=>{setOpenActionsId(null);setVerification({email:item.destinationAddress,status:item.destinationVerification==='missing'?'missing':'pending'});setVerificationError(undefined);}}><Mail size={16} aria-hidden="true"/>Verify destination</button>}
+				<div className={styles.aliasActionMain}>
+					{!item.sponsored&&item.orderable&&(canPayOnce(item)||canSubscribe(item))?<button type="button" className={styles.aliasPayButton} disabled={busy} onClick={()=>{setOpenActionsId(null);openPayment(item);}}><CreditCard size={16} aria-hidden="true"/>Payment</button>:null}
+					<button type="button" className={styles.aliasEditButton} disabled={busy} onClick={()=>{setOpenActionsId(null);setFormError(undefined);setFormMode(item.id);}}><Pencil size={16} aria-hidden="true"/>Edit</button>
+					<button type="button" className={styles.aliasMoreButton} disabled={busy} aria-label={`More actions for ${item.sourceAddress}`} aria-expanded={openActionsId===item.id} aria-controls={openActionsId===item.id?`alias-actions-${item.id}`:undefined} onClick={()=>setOpenActionsId(current=>current===item.id?null:item.id)}>More <ChevronDown size={16} aria-hidden="true"/></button>
+				</div>
+				{!item.sponsored&&!item.orderable&&<small className={styles.providerNote}>Reserved address · new orders unavailable</small>}
+				{openActionsId===item.id&&<div id={`alias-actions-${item.id}`} className={styles.aliasActionPanel} role="group" aria-label={`More actions for ${item.sourceAddress}`}>
+					<button type="button" disabled={busy} onClick={()=>{setOpenActionsId(null);setSubaddressAlias(item);}}><Mail size={16} aria-hidden="true"/>Subaddresses</button>
+					<button type="button" className={styles.aliasRemoveButton} disabled={busy} onClick={()=>{setOpenActionsId(null);setConfirmingAlias(item);}}><Trash2 size={16} aria-hidden="true"/>Remove alias</button>
+				</div>}
 			</div></td>
 		</tr>)}</tbody></table></div>
 				<div className={styles.tablePagination}><span>{(currentAliasPage-1)*aliasPageSize+1}–{Math.min(currentAliasPage*aliasPageSize,filteredRedirections.length)} of {filteredRedirections.length}</span><label>Rows per page <select value={aliasPageSize} onChange={event=>{setAliasPageSize(Number(event.target.value));setAliasPage(1);}}>{ALIAS_PAGE_SIZES.map(size=><option key={size} value={size}>{size}</option>)}</select></label><div className={styles.pageControls}><button type="button" aria-label="Previous aliases page" disabled={currentAliasPage===1} onClick={()=>setAliasPage(currentAliasPage-1)}><ChevronLeft size={18} aria-hidden="true"/></button><span>Page {currentAliasPage} of {aliasPageCount}</span><button type="button" aria-label="Next aliases page" disabled={currentAliasPage===aliasPageCount} onClick={()=>setAliasPage(currentAliasPage+1)}><ChevronRight size={18} aria-hidden="true"/></button></div></div>
