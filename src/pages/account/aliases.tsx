@@ -21,6 +21,12 @@ type PaymentMethods = {corepay:boolean;coreport:boolean;gatepay:boolean};
 type PaymentChoice = 'corepay-once' | 'coreport' | 'gatepay' | 'corepay-recurring';
 export type FormState = {sourceAddress:string;destinationAddress:string;preservePlus:boolean;whitelistMode:WhitelistMode;whitelistId:string|null;requireSignature:boolean};
 export const EMPTY_FORM: FormState = {sourceAddress:'',destinationAddress:'',preservePlus:true,whitelistMode:'default',whitelistId:null,requireSignature:false};
+const ALIAS_PAGE_SIZES = [10, 25, 50, 100];
+
+function aliasInitial(address:string):string {
+	const initial=address.charAt(0).toUpperCase();
+	return /^[A-Z0-9]$/.test(initial)?initial:'Other';
+}
 
 export class ApiError extends Error {
 	constructor(message:string,readonly code?:string,readonly email?:string,readonly verificationStatus?:'missing'|'pending') {super(message);}
@@ -220,7 +226,18 @@ function Portal():React.JSX.Element{
 	const[paymentPeriods,setPaymentPeriods]=useState(12);
 	const[paymentError,setPaymentError]=useState<string>();
 	const[aliasSort,setAliasSort]=useState<'expiry'|'address-asc'|'address-desc'>('expiry');
+	const[aliasFilter,setAliasFilter]=useState<string|null>(null);
+	const[aliasPage,setAliasPage]=useState(1);
+	const[aliasPageSize,setAliasPageSize]=useState(10);
+	const aliasInitials=useMemo(()=>Array.from(new Set(redirections.map(item=>aliasInitial(item.sourceAddress)))).sort((a,b)=>a==='Other'?1:b==='Other'?-1:a.localeCompare(b,'en',{numeric:true})),[redirections]);
+	useEffect(()=>{if(aliasFilter!==null&&!aliasInitials.includes(aliasFilter)){setAliasFilter(null);setAliasPage(1);}},[aliasFilter,aliasInitials]);
 	const sortedRedirections=useMemo(()=>[...redirections].sort((a,b)=>aliasSort==='expiry'?((a.expiresAt?Date.parse(a.expiresAt):Infinity)-(b.expiresAt?Date.parse(b.expiresAt):Infinity)||a.sourceAddress.localeCompare(b.sourceAddress)):aliasSort==='address-asc'?a.sourceAddress.localeCompare(b.sourceAddress):b.sourceAddress.localeCompare(a.sourceAddress)),[redirections,aliasSort]);
+	const activeAliasFilter=aliasFilter!==null&&aliasInitials.includes(aliasFilter)?aliasFilter:null;
+	const filteredRedirections=useMemo(()=>activeAliasFilter===null?sortedRedirections:sortedRedirections.filter(item=>aliasInitial(item.sourceAddress)===activeAliasFilter),[sortedRedirections,activeAliasFilter]);
+	const aliasPageCount=Math.max(1,Math.ceil(filteredRedirections.length/aliasPageSize));
+	useEffect(()=>{setAliasPage(page=>Math.min(page,aliasPageCount));},[aliasPageCount]);
+	const currentAliasPage=Math.min(aliasPage,aliasPageCount);
+	const pageRedirections=filteredRedirections.slice((currentAliasPage-1)*aliasPageSize,currentAliasPage*aliasPageSize);
 	const canSubscribe=(item:Redirection)=>methods.corepay&&item.orderable&&(item.subscriptionStatus==='checkout_pending'&&item.paymentProvider==='corepay'||item.paymentProvider!=='corepay'&&(!item.subscriptionStatus||['canceled','incomplete_expired'].includes(item.subscriptionStatus)));
 	const canPayOnce=(item:Redirection)=>item.orderable&&(methods.corepay||methods.coreport||methods.gatepay)&&(!item.subscriptionStatus||['canceled','incomplete_expired'].includes(item.subscriptionStatus)||item.cancelAtPeriodEnd);
 	const legacyRecurringPayment=paymentChoice==='corepay-recurring'&&paymentAlias?.subscriptionStatus==='checkout_pending'&&paymentAlias.subscriptionPeriodDays!==30;
@@ -247,7 +264,13 @@ function Portal():React.JSX.Element{
 		<header className={styles.header}><div><p className={styles.kicker}>User area</p><h1>Email aliases</h1><Link className={styles.iconLink} to="/account"><ArrowLeft size={17} aria-hidden="true"/>Dashboard</Link></div><Link className={styles.primaryLink} to="/account/order"><Plus size={18} aria-hidden="true"/>Order new alias</Link></header>
 		{error&&<div className={styles.error} role="alert">{error}<button onClick={()=>setError(undefined)} aria-label="Dismiss"><X size={18} aria-hidden="true"/></button></div>}
 			<section className={styles.billingBar}><div><strong>{money(pricePerPeriodCents)} per alias per 30 days</strong><span>{hasPaymentMethods?'Use Payment on an alias to extend it. One-time payments cost $100 for 12 periods or $190 for 24 periods. Sponsored aliases remain free.':'New payments are temporarily unavailable. Existing paid time remains on your aliases; sponsored aliases remain free.'}</span></div></section>
-		{loading?<div className={styles.empty}>Loading aliases…</div>:redirections.length===0?<div className={styles.empty}><h2>No aliases yet</h2><p>Choose an address and complete payment to add your first alias.</p><Link className={styles.primaryLink} to="/account/order"><Plus size={18} aria-hidden="true"/>Order new alias</Link></div>:<><div className={styles.aliasTableToolbar}><span>{redirections.length} {redirections.length===1?'alias':'aliases'}</span><label>Order by <select value={aliasSort} onChange={event=>setAliasSort(event.target.value as typeof aliasSort)}><option value="expiry">Expiration date</option><option value="address-asc">Address A–Z</option><option value="address-desc">Address Z–A</option></select></label></div><div className={styles.aliasTableScroll}><table className={styles.aliasTable}><thead><tr><th scope="col">Alias</th><th scope="col">Forwards to</th><th scope="col">Status and expiration</th><th scope="col">Actions</th></tr></thead><tbody>{sortedRedirections.map((item)=><tr key={item.id}>
+		{loading?<div className={styles.empty}>Loading aliases…</div>:redirections.length===0?<div className={styles.empty}><h2>No aliases yet</h2><p>Choose an address and complete payment to add your first alias.</p><Link className={styles.primaryLink} to="/account/order"><Plus size={18} aria-hidden="true"/>Order new alias</Link></div>:<>
+			<nav className={styles.aliasAlphabet} aria-label="Filter aliases by starting character">
+				<button type="button" aria-label="Show all aliases" aria-pressed={activeAliasFilter===null} onClick={()=>{setAliasFilter(null);setAliasPage(1);}}>#</button>
+				{aliasInitials.map(initial=><button key={initial} type="button" aria-label={initial==='Other'?'Show aliases with other starting characters':`Show aliases starting with ${initial}`} aria-pressed={activeAliasFilter===initial} onClick={()=>{setAliasFilter(initial);setAliasPage(1);}}>{initial}</button>)}
+			</nav>
+			<div className={styles.aliasTableToolbar}><span role="status">{activeAliasFilter===null?`${redirections.length} ${redirections.length===1?'alias':'aliases'}`:`${filteredRedirections.length} of ${redirections.length} aliases`}</span><label>Order by <select value={aliasSort} onChange={event=>{setAliasSort(event.target.value as typeof aliasSort);setAliasPage(1);}}><option value="expiry">Expiration date</option><option value="address-asc">Address A–Z</option><option value="address-desc">Address Z–A</option></select></label></div>
+			<div className={styles.aliasTableCard}><div className={styles.aliasTableScroll}><table className={styles.aliasTable}><thead><tr><th scope="col">Alias</th><th scope="col">Forwards to</th><th scope="col">Status and expiration</th><th scope="col">Actions</th></tr></thead><tbody>{pageRedirections.map((item)=><tr key={item.id}>
 			<td><div className={styles.aliasTableCell}><strong>{item.sourceAddress}</strong>{item.subaddressCount>0&&<small>{item.subaddressCount} custom {item.subaddressCount===1?'tag':'tags'}{item.unverifiedSubaddressCount>0?` · ${item.unverifiedSubaddressCount} need verification`:''}</small>}{item.preservePlus&&<small>+ tag kept in forwarding header</small>}{item.whitelistMode==='custom'&&<small>Whitelist: {whitelists.find(list=>list.id===item.whitelistId)?.name??'Unavailable'}</small>}</div></td>
 			<td><div className={styles.aliasTableCell}><span>{item.destinationAddress}</span>{item.destinationVerification==='verified'&&<small>Verified for forwarding</small>}{(item.destinationVerification==='missing'||item.destinationVerification==='pending')&&<small>Verification required before forwarding</small>}{item.destinationVerification==='unknown'&&<small>Verification status unavailable</small>}</div></td>
 			<td><div className={`${styles.aliasTableCell} ${item.active?styles.active:styles.expired}`}>{item.sponsored?<><strong>{item.sponsoredLevel===1?'Free sponsored':item.sponsoredLevel===2?'Early adopter':'Sponsored'}</strong><span>No payment required</span></>:<><strong>{!item.active?'Delivery paused':item.subscriptionStatus==='checkout_pending'?'Checkout pending':item.subscriptionStatus==='active'&&item.active&&!item.cancelAtPeriodEnd?'Subscribed':item.active?`${item.remainingDays} days left`:'Inactive'}</strong><span>{item.graceUntil?`Access until ${new Date(item.graceUntil).toLocaleDateString()}`:item.cancelAtPeriodEnd&&item.expiresAt?`Ends ${new Date(item.expiresAt).toLocaleDateString()}`:item.expiresAt?`Expires ${new Date(item.expiresAt).toLocaleDateString()}`:hasPaymentMethods?'Payment required':'Payments unavailable'}</span></>}</div></td>
@@ -261,7 +284,10 @@ function Portal():React.JSX.Element{
 				</>}
 				<button className={styles.danger} disabled={busy} onClick={()=>setConfirmingAlias(item)}><Trash2 size={16} aria-hidden="true"/>Remove</button>
 			</div></td>
-		</tr>)}</tbody></table></div></>}
+		</tr>)}</tbody></table></div>
+				<div className={styles.tablePagination}><span>{(currentAliasPage-1)*aliasPageSize+1}–{Math.min(currentAliasPage*aliasPageSize,filteredRedirections.length)} of {filteredRedirections.length}</span><label>Rows per page <select value={aliasPageSize} onChange={event=>{setAliasPageSize(Number(event.target.value));setAliasPage(1);}}>{ALIAS_PAGE_SIZES.map(size=><option key={size} value={size}>{size}</option>)}</select></label><div className={styles.pageControls}><button type="button" aria-label="Previous aliases page" disabled={currentAliasPage===1} onClick={()=>setAliasPage(currentAliasPage-1)}><ChevronLeft size={18} aria-hidden="true"/></button><span>Page {currentAliasPage} of {aliasPageCount}</span><button type="button" aria-label="Next aliases page" disabled={currentAliasPage===aliasPageCount} onClick={()=>setAliasPage(currentAliasPage+1)}><ChevronRight size={18} aria-hidden="true"/></button></div></div>
+			</div>
+		</>}
 		<div className={styles.accountLinks}><Link className={styles.iconLink} to="/account/whitelist">Manage sender whitelists <ArrowRight size={17} aria-hidden="true"/></Link></div>
 			{paymentAlias&&<div className={styles.modalBackdrop} role="presentation" onMouseDown={event=>{if(event.currentTarget===event.target&&!busy)setPaymentAlias(null);}} onKeyDown={event=>{if(event.key==='Escape'&&!busy)setPaymentAlias(null);}}><section className={`${styles.modal} ${styles.paymentModal}`} role="dialog" aria-modal="true" aria-labelledby="payment-title" aria-describedby="payment-description">
 				<div className={styles.paymentHeader}><div><p className={styles.kicker}>Alias payment</p><h2 id="payment-title">Extend your alias</h2><p id="payment-description">{paymentAlias.sourceAddress}</p></div><button type="button" className={styles.paymentClose} aria-label="Close payment dialog" autoFocus disabled={busy} onClick={()=>setPaymentAlias(null)}><X size={20} aria-hidden="true"/></button></div>
