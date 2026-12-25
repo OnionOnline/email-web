@@ -490,14 +490,14 @@ async function updateRedirection(request: Request, userId: string, id: string, e
 	if (body.requireSignature !== undefined && typeof body.requireSignature !== 'boolean') return json({error: 'Signature preference must be a boolean.'}, 400);
 	if (body.whitelistMode !== undefined && (typeof body.whitelistMode !== 'string' || !['default', 'off', 'custom'].includes(body.whitelistMode))) return json({error: 'Choose default, off, or custom whitelist.'}, 400);
 	const whitelistMode = body.whitelistMode as string | undefined ?? (body.allowWhitelist === undefined ? undefined : body.allowWhitelist ? 'default' : 'off');
-	const current = await env.DB.prepare('SELECT whitelistMode, whitelistId, destinationAddress FROM email_redirection WHERE id = ? AND userId = ? AND pendingPayment = 0').bind(id, userId).first<{whitelistMode:string;whitelistId:string|null;destinationAddress:string}>();
+	const current = await env.DB.prepare('SELECT sourceAddress, whitelistMode, whitelistId, destinationAddress FROM email_redirection WHERE id = ? AND userId = ? AND pendingPayment = 0').bind(id, userId).first<{sourceAddress:string;whitelistMode:string;whitelistId:string|null;destinationAddress:string}>();
 	if (!current) return json({error: 'Redirection not found.'}, 404);
 	const nextMode = whitelistMode ?? current.whitelistMode;
 	const whitelistId = nextMode === 'custom' ? body.whitelistId ?? current.whitelistId : null;
 	if (nextMode === 'custom' && (typeof whitelistId !== 'string' || !(await env.DB.prepare('SELECT id FROM sender_whitelist WHERE id = ? AND userId = ?').bind(whitelistId, userId).first()))) return json({error: 'Select one of your sender whitelists.'}, 400);
 	const sourceAddress = normalizeAddress(body.sourceAddress);
 	const destinationAddress = normalizeDestinationAddress(body.destinationAddress);
-	const sourceError = validateSourceAddress(sourceAddress);
+	const sourceError = sourceAddress === current.sourceAddress ? null : validateSourceAddress(sourceAddress);
 	if (sourceError) return sourceError;
 	if (!destinationAddress) return json({error: 'Use a plain destination email address without + addressing.'}, 400);
 	if (sourceAddress === destinationAddress) return json({error: 'Source and destination addresses must be different.'}, 400);

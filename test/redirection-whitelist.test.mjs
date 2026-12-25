@@ -57,6 +57,18 @@ test('reserved sample, pronoun, and service addresses cannot be created or assig
 	} finally {db.close();}
 });
 
+test('a manually assigned reserved alias can be edited without changing its address', async () => {
+	const {db, env} = setup();
+	try {
+		db.exec("INSERT INTO email_redirection (id, userId, sourceAddress, destinationAddress, createdAt, updatedAt) VALUES ('manual-reserved', 'owner', 'null@onion.email', 'private@example.com', 0, 0)");
+		const edited = await context.updateRedirection(request({sourceAddress: 'null@onion.email', whitelistMode: 'off', preservePlus: true}), 'owner', 'manual-reserved', env);
+		assert.equal(edited.status, 200);
+		assert.equal(db.prepare("SELECT whitelistMode FROM email_redirection WHERE id = 'manual-reserved'").get().whitelistMode, 'off');
+		assert.equal((await context.updateRedirection(request({sourceAddress: 'admin@onion.email'}), 'owner', 'manual-reserved', env)).status, 400);
+		assert.equal(db.prepare("SELECT sourceAddress FROM email_redirection WHERE id = 'manual-reserved'").get().sourceAddress, 'null@onion.email');
+	} finally {db.close();}
+});
+
 test('existing reserved aliases cannot start a payment order', async () => {
 	const {db, env} = setup();
 	try {
