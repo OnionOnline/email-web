@@ -10,7 +10,7 @@ import {GRACE_SECONDS, RETENTION_SECONDS} from '../worker/billing.ts';
 // Exercise the actual API functions and SQL against an isolated SQLite database.
 const source = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8').replace(/^import .*;$/gm, '');
 const code = transformSync(source.replace('export default {', 'const worker = {'), {loader: 'ts'}).code;
-const context = vm.createContext({Response, Request, crypto, URL, RE2JS, Error, GRACE_SECONDS, RETENTION_SECONDS, COREPORT_BASE_URL:'https://coreport.net', PRICE_PER_PERIOD_CENTS:1000, oneTimePriceCents:periods=>periods*1000, coreportCheckoutUrl:()=> 'https://coreport.net/link', paymentSettings: () => ({stripe: true, corepay: true, coreport: true, gatepay: true})});
+const context = vm.createContext({Response, Request, crypto, URL, RE2JS, Error, GRACE_SECONDS, RETENTION_SECONDS, COREPORT_BASE_URL:'https://coreport.net', PRICE_PER_PERIOD_CENTS:1000, oneTimePriceCents:periods=>periods*1000, coreportCheckoutUrl:()=> 'https://coreport.net/link', paymentSettings: () => ({stripe: true, corepay: true, coreport: true, gatepay: true}), DestinationVerificationError: class DestinationVerificationError extends Error {}, destinationStatus: async () => 'disabled', destinationStatuses: async (_env, emails) => Object.fromEntries(emails.map(email => [email, 'disabled']))});
 const validatorSource = readFileSync(new URL('../src/lib/whitelist-regex.ts', import.meta.url), 'utf8').replace(/^import .*;$/gm, '').replace(/^export /gm, '');
 vm.runInContext(transformSync(validatorSource, {loader: 'ts'}).code, context);
 vm.runInContext(code, context);
@@ -26,6 +26,8 @@ function setup() {
 	db.exec(readFileSync(new URL('../migrations/0006_thirty_day_billing.sql', import.meta.url), 'utf8'));
 	db.exec(readFileSync(new URL('../migrations/0007_pending_alias_payment.sql', import.meta.url), 'utf8'));
 	db.exec(readFileSync(new URL('../migrations/0008_alias_purchase.sql', import.meta.url), 'utf8'));
+	db.exec(readFileSync(new URL('../migrations/0009_destination_verification.sql', import.meta.url), 'utf8'));
+	db.exec(readFileSync(new URL('../migrations/0010_subaddress_routes.sql', import.meta.url), 'utf8'));
 	db.exec("INSERT INTO user (id, name, email, createdAt, updatedAt) VALUES ('owner', 'Owner', 'owner@example.com', 0, 0)");
 	db.exec("INSERT INTO sender_whitelist (id, userId, name, createdAt) VALUES ('list-owner', 'owner', 'main', 0)");
 	db.exec("INSERT INTO email_redirection (id, userId, sourceAddress, destinationAddress, createdAt, updatedAt) VALUES ('existing', 'owner', 'existing@onion.email', 'private@example.com', 0, 0)");

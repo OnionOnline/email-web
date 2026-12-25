@@ -59,9 +59,28 @@
 .aliasTable .rowActions { justify-content:flex-end; }
 .empty,.center { min-height:25rem; display:grid; place-content:center; justify-items:center; text-align:center; }.empty { padding:4rem; border:1px dashed rgba(23,33,27,.2); border-radius:.8rem; background:white; }.empty h2 { margin-bottom:.25rem; }.empty p { color:#657169; }.error { display:flex; justify-content:space-between; margin-bottom:1rem; padding:.8rem 1rem; border:1px solid #f3b8b2; border-radius:.5rem; background:#fff0ee; color:#9f2018; }.error button { display:grid; place-items:center; border:0; background:transparent; color:inherit; cursor:pointer; }
 .modalBackdrop { position:fixed; z-index:1000; inset:0; display:grid; place-items:center; padding:1rem; background:rgba(9,17,12,.65); }.modal { width:min(100%,35rem); max-height:calc(100vh - 2rem); overflow:auto; padding:2rem; border-radius:.9rem; background:#fffdf8; box-shadow:0 2rem 6rem rgba(0,0,0,.3); }.modal h2 { margin:0; font-size:2rem; }.modal>p { color:#657169; }.form { display:grid; gap:1rem; margin-top:1.5rem; }.form>label { display:flex; flex-direction:column; gap:.35rem; font-size:.82rem; font-weight:700; }.form small { color:#657169; font-weight:400; }.form .checkbox { flex-direction:row; align-items:start; gap:.7rem; padding:1rem; border:1px solid rgba(23,33,27,.12); border-radius:.5rem; }.checkbox input { min-height:auto; margin-top:.2rem; }.checkbox span { display:flex; flex-direction:column; }.formActions { display:flex; justify-content:flex-end; gap:.5rem; margin-top:.5rem; }.accountFooter { display:flex; justify-content:flex-end; padding-top:2rem; }
+.subaddressModal { width:min(100%,43rem); padding:clamp(1.25rem,3vw,2rem); }
+.subaddressHeader { display:flex; justify-content:space-between; align-items:start; gap:1rem; }
+.subaddressHeader h2 { margin:.25rem 0 0; }
+.subaddressHeader p:last-child { margin:.3rem 0 0; color:#657169; overflow-wrap:anywhere; }
+.subaddressList { display:grid; gap:.55rem; margin:1.2rem 0; }
+.subaddressRow { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.8rem; padding:.85rem 1rem; border:1px solid #d9e0d9; border-radius:.6rem; background:#f7faf6; }
+.subaddressRow>div:first-child { display:grid; gap:.2rem; min-width:0; overflow-wrap:anywhere; }
+.subaddressRow span,.subaddressRow small { color:#657169; font-size:.8rem; }
+.subaddressActions { display:flex; gap:.4rem; flex-wrap:wrap; }
+.subaddressActions button { display:inline-flex; align-items:center; gap:.3rem; padding:.45rem .6rem; border:1px solid #bdc9be; border-radius:.45rem; background:transparent; color:inherit; font:inherit; font-size:.78rem; font-weight:700; cursor:pointer; }
+.subaddressActions button:disabled { opacity:.5; cursor:not-allowed; }
+.subaddressEmpty { margin:1.2rem 0; padding:1rem; border:1px dashed #bdc9be; border-radius:.55rem; }
+.subaddressModal .form { padding-top:1.1rem; border-top:1px solid #d9e0d9; }
+.subaddressModal .form h3 { margin:0; font-size:1.1rem; }
+.subaddressPreview { display:flex; align-items:center; gap:.2rem; min-width:0; flex-wrap:wrap; font-weight:600; }
+.subaddressPreview input { flex:1 1 8rem; min-width:7rem; }
 @media(max-width:996px){.row{grid-template-columns:1fr auto}.rowActions{grid-column:1/-1}.route{grid-template-columns:1fr}.route>svg{display:none}}
 @media(max-width:680px){.page{padding:2.5rem 0}.header{align-items:start;flex-direction:column}.row{grid-template-columns:1fr}.active,.expired{grid-column:1}.rowActions{grid-column:1;justify-content:flex-start}.monthPicker{flex-wrap:wrap}}
 [data-theme='dark'] .page { background:#0b120e; color:#eef4ef; }[data-theme='dark'] .billingBar,[data-theme='dark'] .list,[data-theme='dark'] .empty,[data-theme='dark'] .modal { background:#132018; }[data-theme='dark'] .secondary,[data-theme='dark'] .billingBar select,[data-theme='dark'] .form select,[data-theme='dark'] .form input { background:#18251e; color:#eef4ef; }
+[data-theme='dark'] .subaddressRow { border-color:#405346; background:#18251e; }
+[data-theme='dark'] .subaddressRow span,[data-theme='dark'] .subaddressRow small,[data-theme='dark'] .subaddressHeader p:last-child { color:#b1c0b5; }
+[data-theme='dark'] .subaddressActions button,[data-theme='dark'] .subaddressEmpty,[data-theme='dark'] .subaddressModal .form { border-color:#405346; }
 
 .addressField { display:flex; min-width:0; }
 .addressGroup { display:flex; flex-direction:column; gap:.35rem; font-size:.82rem; font-weight:700; }

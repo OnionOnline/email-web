@@ -25,7 +25,7 @@ first.last+shopping@onion.email
 first.last+newsletters@onion.email
 ```
 
-Both addresses use the settings of `first.last@onion.email` and forward to the same verified base destination, such as `private@example.com`. If **Keep + tag in forwarding header** is enabled, `X-Forwarded-To` contains the complete tagged Onion Email address. Otherwise, that header contains only the base alias. A dedicated routing rule for an exact plus address can take precedence over the base alias.
+Both addresses use the settings and paid time of `first.last@onion.email`. By default they forward to its verified base destination, such as `private@example.com`. In **Subaddresses** on the alias page, you can add a specific tag and forward it to the same or another verified mailbox without another payment. If **Keep + tag in forwarding header** is enabled, `X-Forwarded-To` contains the complete tagged Onion Email address. Otherwise, that header contains only the base alias. A dedicated routing rule for an exact plus address can take precedence over the base alias.
 
 The encryption and signature settings also apply to plus-address variants. Whitelisted senders can bypass these checks when that alias uses Default or Custom mode.
 

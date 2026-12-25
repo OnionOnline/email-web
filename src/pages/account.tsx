@@ -13,6 +13,7 @@ type DashboardAlias = {
 	sourceAddress: string;
 	destinationAddress: string;
 	destinationVerification: 'verified' | 'pending' | 'missing' | 'disabled' | 'unknown';
+	unverifiedSubaddressCount: number;
 	active: boolean;
 	sponsored: boolean;
 	expiresAt: string | null;
@@ -66,7 +67,7 @@ function DashboardContent(): React.JSX.Element {
 	if (!user || user.isAnonymous) return <div className={styles.loading}><h1>Sign in required</h1><p>Sign in with CorePass to open your dashboard.</p><Link className={styles.primaryLink} to="/login">Sign in</Link></div>;
 	const activeCount = aliases.filter(alias => alias.active).length;
 	const customCount = aliases.filter(alias => alias.whitelistMode === 'custom').length;
-	const unverifiedCount = aliases.filter(alias => alias.destinationVerification === 'pending' || alias.destinationVerification === 'missing').length;
+	const unverifiedCount = aliases.reduce((count,alias) => count + (alias.destinationVerification === 'pending' || alias.destinationVerification === 'missing' ? 1 : 0) + (alias.unverifiedSubaddressCount ?? 0),0);
 	return <main className={styles.page}>
 		<div className="container">
 			<header className={styles.header}><div><p className={styles.kicker}>Your account</p><h1>Dashboard</h1><p>Everything you need to manage your Onion Email addresses.</p></div><Link className={styles.primaryLink} to="/account/order"><Plus size={18} aria-hidden="true"/>Order new alias</Link></header>

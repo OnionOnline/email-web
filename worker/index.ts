@@ -227,9 +227,9 @@ async function checkOrRequestDestination(request: Request, userId: string, env: 
 	try {body = await request.json();} catch {return json({error: 'Enter a destination email address.'}, 400);}
 	const email = normalizeDestinationAddress(body?.email);
 	if (!email) return json({error: 'Use a plain destination email address of at most 90 characters.'}, 400);
-	if (body.action !== 'check' && body.action !== 'request') return json({error: 'Choose a verification action.'}, 400);
+	if (body.action !== 'check' && body.action !== 'request' && body.action !== 'resend') return json({error: 'Choose a verification action.'}, 400);
 	try {
-		const status = body.action === 'request' ? await requestDestinationVerification(env, userId, email) : await destinationStatus(env, email);
+		const status = body.action === 'check' ? await destinationStatus(env, email) : await requestDestinationVerification(env, userId, email, body.action === 'resend');
 		return json({email, status});
 	} catch (error) {
 		if (error instanceof DestinationVerificationError) return json({error: error.message}, error.status);
@@ -292,9 +292,72 @@ function serializeRedirection(row: RedirectionRow) {
 
 async function listRedirections(userId: string, env: AuthEnv): Promise<Response> {
 	const result = await env.DB.prepare(`SELECT r.id, r.sourceAddress, r.destinationAddress, r.preservePlus, r.allowWhitelist, r.whitelistMode, r.whitelistId, r.requireSignature, r.sponsored, r.sponsored_level, r.expiresAt, r.createdAt, r.updatedAt, s.status AS subscriptionStatus, s.graceUntil, s.currentPeriodEnd, s.cancelAtPeriodEnd, s.periodDays AS subscriptionPeriodDays, s.provider FROM email_redirection r LEFT JOIN alias_subscription s ON s.redirectionId = r.id WHERE r.userId = ? AND r.pendingPayment = 0 ORDER BY r.createdAt DESC`).bind(userId).all<RedirectionRow>();
+	const subaddresses = await env.DB.prepare('SELECT s.redirectionId, s.destinationAddress FROM email_subaddress s JOIN email_redirection r ON r.id = s.redirectionId WHERE r.userId = ? AND r.pendingPayment = 0').bind(userId).all<{redirectionId: string; destinationAddress: string}>();
+	const addresses = [...result.results.map(row => row.destinationAddress), ...subaddresses.results.map(row => row.destinationAddress)];
+	const statuses = await destinationStatuses(env, addresses).catch(() => Object.fromEntries(addresses.map(address => [address.toLowerCase(), 'unknown' as const])));
+	const counts = new Map<string, {total: number; unverified: number}>();
+	for (const item of subaddresses.results) {
+		const count = counts.get(item.redirectionId) ?? {total: 0, unverified: 0};
+		count.total++;
+		if (statuses[item.destinationAddress.toLowerCase()] === 'missing' || statuses[item.destinationAddress.toLowerCase()] === 'pending') count.unverified++;
+		counts.set(item.redirectionId, count);
+	}
+	return json({redirections: result.results.map(row => ({...serializeRedirection(row), destinationVerification: statuses[row.destinationAddress.toLowerCase()] ?? 'unknown', subaddressCount: counts.get(row.id)?.total ?? 0, unverifiedSubaddressCount: counts.get(row.id)?.unverified ?? 0}))});
+}
+
+type SubaddressRow = {id: string; tag: string; destinationAddress: string; createdAt: number; updatedAt: number};
+
+async function ownedRedirection(userId: string, id: string, env: AuthEnv): Promise<{id: string; sourceAddress: string; destinationAddress: string} | null> {
+	return env.DB.prepare('SELECT id, sourceAddress, destinationAddress FROM email_redirection WHERE id = ? AND userId = ? AND pendingPayment = 0').bind(id, userId).first();
+}
+
+function normalizeSubaddressTag(value: unknown, sourceAddress: string): string | null {
+	if (typeof value !== 'string') return null;
+	const tag = value.trim().toLowerCase();
+	const localLength = sourceAddress.indexOf('@');
+	return /^[a-z0-9][a-z0-9._-]{0,62}$/.test(tag) && localLength + 1 + tag.length <= 64 ? tag : null;
+}
+
+async function listSubaddresses(userId: string, redirectionId: string, env: AuthEnv): Promise<Response> {
+	const base = await ownedRedirection(userId, redirectionId, env);
+	if (!base) return json({error: 'Alias not found.'}, 404);
+	const result = await env.DB.prepare('SELECT id, tag, destinationAddress, createdAt, updatedAt FROM email_subaddress WHERE redirectionId = ? ORDER BY tag').bind(redirectionId).all<SubaddressRow>();
 	const addresses = result.results.map(row => row.destinationAddress);
 	const statuses = await destinationStatuses(env, addresses).catch(() => Object.fromEntries(addresses.map(address => [address.toLowerCase(), 'unknown' as const])));
-	return json({redirections: result.results.map(row => ({...serializeRedirection(row), destinationVerification: statuses[row.destinationAddress.toLowerCase()] ?? 'unknown'}))});
+	return json({subaddresses: result.results.map(row => ({...row, sourceAddress: `${base.sourceAddress.slice(0, -'@onion.email'.length)}+${row.tag}@onion.email`, destinationVerification: statuses[row.destinationAddress.toLowerCase()] ?? 'unknown'}))});
+}
+
+async function saveSubaddress(request: Request, userId: string, redirectionId: string, subaddressId: string | null, env: AuthEnv): Promise<Response> {
+	if (request.headers.get('Origin') && request.headers.get('Origin') !== new URL(request.url).origin) return json({error: 'Invalid request origin.'}, 403);
+	const base = await ownedRedirection(userId, redirectionId, env);
+	if (!base) return json({error: 'Alias not found.'}, 404);
+	let body: {tag?: unknown; destinationAddress?: unknown};
+	try {body = await request.json();} catch {return json({error: 'Enter a tag and destination address.'}, 400);}
+	const tag = normalizeSubaddressTag(body?.tag, base.sourceAddress);
+	const destinationAddress = normalizeDestinationAddress(body?.destinationAddress);
+	if (!tag) return json({error: 'Use a tag of letters, numbers, dots, underscores or hyphens; the whole address must fit within 64 characters.'}, 400);
+	if (!destinationAddress) return json({error: 'Use a plain destination email address of at most 90 characters.'}, 400);
+	if (destinationAddress === base.sourceAddress) return json({error: 'Choose a destination different from the base alias to avoid a forwarding loop.'}, 400);
+	const verificationError = await requireVerifiedDestination(env, destinationAddress);
+	if (verificationError) return verificationError;
+	const now = Math.floor(Date.now() / 1000);
+	try {
+		if (subaddressId) {
+			const result = await env.DB.prepare('UPDATE email_subaddress SET tag = ?, destinationAddress = ?, updatedAt = ? WHERE id = ? AND redirectionId = ?').bind(tag, destinationAddress, now, subaddressId, redirectionId).run();
+			if (result.meta.changes !== 1) return json({error: 'Subaddress not found.'}, 404);
+		} else {
+			await env.DB.prepare('INSERT INTO email_subaddress (id, redirectionId, tag, destinationAddress, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)').bind(crypto.randomUUID(), redirectionId, tag, destinationAddress, now, now).run();
+		}
+		return listSubaddresses(userId, redirectionId, env);
+	} catch (error) {
+		if (error instanceof Error && error.message.includes('UNIQUE')) return json({error: 'That tag is already configured for this alias.'}, 409);
+		throw error;
+	}
+}
+
+async function deleteSubaddress(userId: string, redirectionId: string, subaddressId: string, env: AuthEnv): Promise<Response> {
+	const result = await env.DB.prepare('DELETE FROM email_subaddress WHERE id = ? AND redirectionId = ? AND redirectionId IN (SELECT id FROM email_redirection WHERE userId = ? AND pendingPayment = 0)').bind(subaddressId, redirectionId, userId).run();
+	return result.meta.changes === 1 ? new Response(null, {status: 204}) : json({error: 'Subaddress not found.'}, 404);
 }
 
 async function listAliasPurchases(userId: string, env: AuthEnv): Promise<Response> {
@@ -1090,6 +1153,12 @@ async function handleApi(request: Request, env: AuthEnv): Promise<Response> {
 	const claimPurchase = url.pathname.match(/^\/api\/alias-purchases\/([^/]+)\/claim$/);
 	if (claimPurchase && request.method === 'POST') return claimAliasPurchase(request, user.id, claimPurchase[1], env);
 	if (url.pathname === '/api/redirections' && request.method === 'GET') return listRedirections(user.id, env);
+	const subaddressList = url.pathname.match(/^\/api\/redirections\/([^/]+)\/subaddresses$/);
+	if (subaddressList && request.method === 'GET') return listSubaddresses(user.id, subaddressList[1], env);
+	if (subaddressList && request.method === 'POST') return saveSubaddress(request, user.id, subaddressList[1], null, env);
+	const subaddress = url.pathname.match(/^\/api\/redirections\/([^/]+)\/subaddresses\/([^/]+)$/);
+	if (subaddress && request.method === 'PUT') return saveSubaddress(request, user.id, subaddress[1], subaddress[2], env);
+	if (subaddress && request.method === 'DELETE') return deleteSubaddress(user.id, subaddress[1], subaddress[2], env);
 	const subscribe = url.pathname.match(/^\/api\/redirections\/([^/]+)\/subscribe$/);
 	if (subscribe && request.method === 'POST') return createSubscriptionCheckout(request, user, subscribe[1], env);
 	const corepayOneTime = url.pathname.match(/^\/api\/redirections\/([^/]+)\/extend-corepay$/);

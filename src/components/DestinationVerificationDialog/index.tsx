@@ -10,9 +10,10 @@ type Props = {
 	onCancel: () => void;
 	onCheck: () => void;
 	onRequest: () => void;
+	onResend: () => void;
 };
 
-export default function DestinationVerificationDialog({email, status, busy, error, onCancel, onCheck, onRequest}: Props): React.JSX.Element {
+export default function DestinationVerificationDialog({email, status, busy, error, onCancel, onCheck, onRequest, onResend}: Props): React.JSX.Element {
 	const dialogRef = useRef<HTMLElement>(null);
 	const cancelRef = useRef<HTMLButtonElement>(null);
 	useEffect(() => {
@@ -37,7 +38,7 @@ export default function DestinationVerificationDialog({email, status, busy, erro
 			<strong className={styles.address}>{email}</strong>
 			{status !== 'missing' && <p className={styles.hint}>Check your inbox and spam folder. An address verified earlier in this account is accepted automatically.</p>}
 			{error && <p className={styles.error} role="alert">{error}</p>}
-			<div className={styles.actions}><button ref={cancelRef} className={styles.secondary} type="button" disabled={busy} onClick={onCancel}>Back</button><button className={styles.primary} type="button" disabled={busy} onClick={status === 'missing' ? onRequest : onCheck}>{status === 'missing' ? <Send size={17} aria-hidden="true"/> : <RefreshCw size={17} aria-hidden="true"/>}{busy ? 'Checking…' : status === 'missing' ? 'Send verification email' : 'I verified it — check again'}</button></div>
+			<div className={styles.actions}><button ref={cancelRef} className={styles.secondary} type="button" disabled={busy} onClick={onCancel}>Back</button>{status !== 'missing'&&<button className={styles.secondary} type="button" disabled={busy} onClick={onResend}><Send size={17} aria-hidden="true"/>Resend email</button>}<button className={styles.primary} type="button" disabled={busy} onClick={status === 'missing' ? onRequest : onCheck}>{status === 'missing' ? <Send size={17} aria-hidden="true"/> : <RefreshCw size={17} aria-hidden="true"/>}{busy ? 'Please wait…' : status === 'missing' ? 'Send verification email' : 'I verified it — check again'}</button></div>
 		</section>
 	</div>;
 }

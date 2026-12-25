@@ -3,7 +3,7 @@ import BrowserOnly from '@docusaurus/BrowserOnly';
 import Head from '@docusaurus/Head';
 import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
-import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, CreditCard, ExternalLink, Pencil, Plus, Trash2, X} from 'lucide-react';
+import {ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Check, ChevronLeft, ChevronRight, CreditCard, ExternalLink, Mail, Pencil, Plus, Trash2, X} from 'lucide-react';
 import ConfirmDialog from '../../components/ConfirmDialog';
 import DestinationVerificationDialog from '../../components/DestinationVerificationDialog';
 import {authClient, getAuthUser} from '../../lib/auth-client';
@@ -16,7 +16,7 @@ type WhitelistMode = 'default' | 'off' | 'custom';
 type WhitelistList = {id:string;name:string};
 type WhitelistEntry = {id:string;kind:'email'|'regex';value:string};
 type WhitelistSortKey = 'kind' | 'value';
-type Redirection = {id:string;sourceAddress:string;orderable:boolean;destinationAddress:string;destinationVerification:'verified'|'pending'|'missing'|'disabled'|'unknown';preservePlus:boolean;whitelistMode:WhitelistMode;whitelistId:string|null;requireSignature:boolean;sponsored:boolean;sponsoredLevel:number|null;expiresAt:string|null;graceUntil:string|null;subscriptionStatus:string|null;subscriptionPeriodDays:number|null;paymentProvider:string|null;cancelAtPeriodEnd:boolean;renewsAt:string|null;remainingDays:number|null;active:boolean};
+type Redirection = {id:string;sourceAddress:string;orderable:boolean;destinationAddress:string;destinationVerification:'verified'|'pending'|'missing'|'disabled'|'unknown';subaddressCount:number;unverifiedSubaddressCount:number;preservePlus:boolean;whitelistMode:WhitelistMode;whitelistId:string|null;requireSignature:boolean;sponsored:boolean;sponsoredLevel:number|null;expiresAt:string|null;graceUntil:string|null;subscriptionStatus:string|null;subscriptionPeriodDays:number|null;paymentProvider:string|null;cancelAtPeriodEnd:boolean;renewsAt:string|null;remainingDays:number|null;active:boolean};
 type PaymentMethods = {corepay:boolean;coreport:boolean;gatepay:boolean};
 type PaymentChoice = 'corepay-once' | 'coreport' | 'gatepay' | 'corepay-recurring';
 export type FormState = {sourceAddress:string;destinationAddress:string;preservePlus:boolean;whitelistMode:WhitelistMode;whitelistId:string|null;requireSignature:boolean};
@@ -27,7 +27,7 @@ export class ApiError extends Error {
 }
 export type DestinationVerificationStatus = 'disabled'|'verified'|'pending'|'missing'|'sent';
 export async function api<T>(path:string,init?:RequestInit):Promise<T>{const response=await fetch(path,{headers:{'Content-Type':'application/json'},...init});if(!response.ok){const data=await response.json().catch(()=>({error:'Request failed.'})) as {error?:string;code?:string;email?:string;status?:'missing'|'pending'};throw new ApiError(data.error||'Request failed.',data.code,data.email,data.status);}return response.status===204?undefined as T:response.json() as Promise<T>;}
-export function checkDestination(email:string,action:'request'|'check'):Promise<{email:string;status:DestinationVerificationStatus}>{return api('/api/destination-verification',{method:'POST',body:JSON.stringify({email,action})});}
+export function checkDestination(email:string,action:'request'|'check'|'resend'):Promise<{email:string;status:DestinationVerificationStatus}>{return api('/api/destination-verification',{method:'POST',body:JSON.stringify({email,action})});}
 
 export function RedirectionForm({initial,editing,busy,whitelists,onCancel,onSave}:{initial:FormState;editing:boolean;busy:boolean;whitelists:WhitelistList[];onCancel:()=>void;onSave:(form:FormState)=>Promise<void>}):React.JSX.Element{
 	const[form,setForm]=useState(initial);
@@ -35,13 +35,73 @@ export function RedirectionForm({initial,editing,busy,whitelists,onCancel,onSave
 	return <form className={styles.form} onSubmit={(event)=>{event.preventDefault();if(form.whitelistMode==='custom'&&!form.whitelistId)return;void onSave(form);}}>
 		<div className={styles.addressGroup}><label htmlFor="alias-local-part">Onion Email address</label><span className={styles.addressField}><input id="alias-local-part" type="text" required maxLength={64} pattern={'[^@+\\s]+'} title="Enter an address name without @, +, or spaces" autoComplete="off" autoCapitalize="none" spellCheck={false} value={localPart} placeholder="first.last" onChange={(event)=>setForm({...form,sourceAddress:`${event.target.value}@onion.email`})}/><select aria-label="Email domain" value="@onion.email" onChange={()=>{}}><option value="@onion.email">@onion.email</option></select></span><small>Plain addresses only. The + character is not accepted.</small></div>
 		<label>Redirect to<input type="email" required maxLength={90} value={form.destinationAddress} placeholder="private@example.com" onChange={(event)=>setForm({...form,destinationAddress:event.target.value})}/><small>Your private destination must be a plain address. You may need to verify it before payment or a change.</small></label>
-		<label className={styles.checkbox}><input type="checkbox" checked={form.preservePlus} onChange={(event)=>setForm({...form,preservePlus:event.target.checked})}/><span><strong>Keep + tag in forwarding header</strong><small>name+orders@onion.email goes to your verified base mailbox, with the full alias in X-Forwarded-To.</small></span></label>
+		<label className={styles.checkbox}><input type="checkbox" checked={form.preservePlus} onChange={(event)=>setForm({...form,preservePlus:event.target.checked})}/><span><strong>Keep + tag in forwarding header</strong><small>Tagged mail uses your base destination unless you add a specific subaddress route. Keep the full incoming address in X-Forwarded-To.</small></span></label>
 		<label className={styles.checkbox}><input type="checkbox" checked={form.requireSignature} onChange={(event)=>setForm({...form,requireSignature:event.target.checked})}/><span><strong>Require an email signature</strong><small>Reject unsigned messages. The worker checks for a signature but does not verify the sender’s key.</small></span></label>
 		<label>Sender whitelist<select value={form.whitelistMode} onChange={(event)=>{const mode=event.target.value as WhitelistMode;setForm({...form,whitelistMode:mode,whitelistId:mode==='custom'?form.whitelistId??whitelists[0]?.id??null:null});}}><option value="default">Default whitelist (default)</option><option value="off">Off — disable whitelisting</option><option value="custom">Custom — choose a whitelist</option></select><small>{form.whitelistMode==='custom'?<>Only senders in your selected list bypass normal checks. <Link to="/account/whitelist">Manage whitelists</Link>.</>:form.whitelistMode==='off'?'All senders must pass the normal encryption checks and the signature check if enabled.':'Allow the portal’s default senders for onboarding and provider verification codes.'}</small></label>
 		{form.whitelistMode==='custom'&&<label>Choose whitelist<select required value={form.whitelistId??''} onChange={event=>setForm({...form,whitelistId:event.target.value})}><option value="" disabled>Select a whitelist</option>{whitelists.map(list=><option key={list.id} value={list.id}>{list.name}</option>)}</select>{whitelists.length===0&&<small>Create a list on the <Link to="/account/whitelist">whitelist page</Link> first.</small>}</label>}
 		{form.whitelistMode==='default'&&<p><a className={styles.iconLink} href="/docs/guide/whitelisted-senders" target="_blank" rel="noopener noreferrer">View whitelisted email addresses <ExternalLink size={16} aria-hidden="true"/></a></p>}
 		<div className={styles.formActions}><button type="button" className={styles.secondary} onClick={onCancel}><X size={16} aria-hidden="true"/>Cancel</button><button type="submit" className={styles.primary} disabled={busy||(form.whitelistMode==='custom'&&!form.whitelistId)}>{editing?<Check size={17} aria-hidden="true"/>:<CreditCard size={17} aria-hidden="true"/>}{busy?'Saving…':editing?'Save changes':'Continue to payment'}</button></div>
 	</form>;
+}
+
+type Subaddress = {id:string;tag:string;sourceAddress:string;destinationAddress:string;destinationVerification:'verified'|'pending'|'missing'|'disabled'|'unknown'};
+type SubaddressForm = {tag:string;destinationAddress:string;id?:string};
+
+function SubaddressDialog({alias,onClose}:{alias:Redirection;onClose:()=>void}):React.JSX.Element {
+	const [items,setItems]=useState<Subaddress[]>([]);
+	const [form,setForm]=useState<SubaddressForm>({tag:'',destinationAddress:alias.destinationAddress});
+	const [loading,setLoading]=useState(true);
+	const [busy,setBusy]=useState(false);
+	const [error,setError]=useState<string>();
+	const [verification,setVerification]=useState<{email:string;status:'missing'|'pending'|'sent';form?:SubaddressForm}|null>(null);
+	const [verificationError,setVerificationError]=useState<string>();
+	const [deleting,setDeleting]=useState<Subaddress|null>(null);
+	const localPart=alias.sourceAddress.slice(0,alias.sourceAddress.indexOf('@'));
+	const maxTagLength=Math.max(0,64-localPart.length-1);
+	const endpoint=`/api/redirections/${alias.id}/subaddresses`;
+	const load=useCallback(async()=>{
+		setLoading(true);
+		try {const result=await api<{subaddresses:Subaddress[]}>(endpoint);setItems(result.subaddresses);setError(undefined);}
+		catch(cause){setError(cause instanceof Error?cause.message:'Could not load subaddresses.');}
+		finally{setLoading(false);}
+	},[endpoint]);
+	useEffect(()=>{void load();},[load]);
+	async function save(next:SubaddressForm,verifiedInDialog=false):Promise<void>{
+		setBusy(true);setError(undefined);
+		try{
+			if(!verifiedInDialog){const status=await checkDestination(next.destinationAddress,'request');if(status.status!=='verified'&&status.status!=='disabled'){setVerification({email:status.email,status:status.status,form:next});setVerificationError(undefined);return;}}
+			const path=next.id?`${endpoint}/${next.id}`:endpoint;
+			const result=await api<{subaddresses:Subaddress[]}>(path,{method:next.id?'PUT':'POST',body:JSON.stringify({tag:next.tag,destinationAddress:next.destinationAddress})});
+			setItems(result.subaddresses);setForm({tag:'',destinationAddress:alias.destinationAddress});setVerification(null);
+		}catch(cause){
+			if(cause instanceof ApiError&&cause.code==='DESTINATION_VERIFICATION_REQUIRED'){setVerification({email:cause.email??next.destinationAddress,status:cause.verificationStatus??'pending',form:next});setVerificationError(undefined);}
+			else setError(cause instanceof Error?cause.message:'Could not save subaddress.');
+		}finally{setBusy(false);}
+	}
+	async function continueVerification(action:'check'|'request'|'resend'):Promise<void>{
+		if(!verification)return;
+		setBusy(true);setVerificationError(undefined);
+		try{const result=await checkDestination(verification.email,action);if(result.status==='verified'||result.status==='disabled'){const pending=verification.form;setVerification(null);if(pending)await save(pending,true);else await load();}else{setVerification({...verification,status:result.status});if(action==='check')setVerificationError('This address is still awaiting verification. Open the link in your inbox, then try again.');}}
+		catch(cause){setVerificationError(cause instanceof Error?cause.message:'Could not check verification.');}
+		finally{setBusy(false);}
+	}
+	async function remove(item:Subaddress):Promise<void>{
+		setBusy(true);setError(undefined);
+		try{await api(`${endpoint}/${item.id}`,{method:'DELETE'});setItems(current=>current.filter(route=>route.id!==item.id));if(form.id===item.id)setForm({tag:'',destinationAddress:alias.destinationAddress});setDeleting(null);}
+		catch(cause){setError(cause instanceof Error?cause.message:'Could not remove subaddress.');}
+		finally{setBusy(false);}
+	}
+	return <div className={styles.modalBackdrop} role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget&&!busy)onClose();}}>
+		<section className={`${styles.modal} ${styles.subaddressModal}`} role="dialog" aria-modal="true" aria-labelledby="subaddress-title">
+			<div className={styles.subaddressHeader}><div><p className={styles.kicker}>Incoming mail routes</p><h2 id="subaddress-title">Subaddresses</h2><p>{alias.sourceAddress}</p></div><button type="button" className={styles.paymentClose} aria-label="Close subaddresses" disabled={busy} onClick={onClose}><X size={20} aria-hidden="true"/></button></div>
+			<p>Mail to an unlisted tag goes to the base destination. Add a tag here to send it to the same or another verified mailbox. These routes are included with your base alias and inherit its sender rules.</p>
+			{error&&<p className={styles.paymentError} role="alert">{error}</p>}
+			{loading?<p>Loading subaddresses…</p>:items.length>0?<div className={styles.subaddressList}>{items.map(item=><div key={item.id} className={styles.subaddressRow}><div><strong>{item.sourceAddress}</strong><span>→ {item.destinationAddress}</span><small>{item.destinationVerification==='verified'?'Verified destination':item.destinationVerification==='missing'||item.destinationVerification==='pending'?'Verification required':item.destinationVerification==='unknown'?'Verification status unavailable':'Destination check disabled'}</small></div><div className={styles.subaddressActions}>{(item.destinationVerification==='missing'||item.destinationVerification==='pending')&&<button type="button" disabled={busy} onClick={()=>{setVerification({email:item.destinationAddress,status:item.destinationVerification==='missing'?'missing':'pending'});setVerificationError(undefined);}}>Verify</button>}<button type="button" disabled={busy} onClick={()=>setForm({id:item.id,tag:item.tag,destinationAddress:item.destinationAddress})}><Pencil size={15} aria-hidden="true"/>Edit</button><button type="button" disabled={busy} onClick={()=>setDeleting(item)}><Trash2 size={15} aria-hidden="true"/>Remove</button></div></div>)}</div>:<p className={styles.subaddressEmpty}>No custom tags yet. All tagged mail uses {alias.destinationAddress}.</p>}
+			{maxTagLength>0?<form className={styles.form} onSubmit={event=>{event.preventDefault();void save(form);}}><h3>{form.id?'Edit tag':'Add a tag'}</h3><label>Tag<span className={styles.subaddressPreview}>{localPart}+<input type="text" required pattern="[A-Za-z0-9][A-Za-z0-9._-]*" maxLength={maxTagLength} value={form.tag} onChange={event=>setForm({...form,tag:event.target.value})} placeholder="orders"/>@onion.email</span><small>Letters, numbers, dots, underscores and hyphens. No extra payment for tags.</small></label><label>Forward to<input type="email" required maxLength={90} value={form.destinationAddress} onChange={event=>setForm({...form,destinationAddress:event.target.value})}/><small>Every destination, including one shared with the base alias, must be verified.</small></label><div className={styles.formActions}>{form.id&&<button type="button" className={styles.secondary} disabled={busy} onClick={()=>setForm({tag:'',destinationAddress:alias.destinationAddress})}>Cancel edit</button>}<button className={styles.primary} type="submit" disabled={busy}><Plus size={16} aria-hidden="true"/>{busy?'Saving…':form.id?'Save tag':'Add tag'}</button></div></form>:<p>This base address is too long to add a tag within the 64-character email local-part limit.</p>}
+		</section>
+		{verification&&<DestinationVerificationDialog email={verification.email} status={verification.status} busy={busy} error={verificationError} onCancel={()=>{setVerification(null);setVerificationError(undefined);}} onCheck={()=>void continueVerification('check')} onRequest={()=>void continueVerification('request')} onResend={()=>void continueVerification('resend')}/>}
+		{deleting&&<ConfirmDialog title="Remove subaddress?" description={<>Mail to <strong>{deleting.sourceAddress}</strong> will use the base destination <strong>{alias.destinationAddress}</strong> after removal.</>} confirmLabel="Remove tag" destructive busy={busy} onCancel={()=>setDeleting(null)} onConfirm={()=>void remove(deleting)}/>}
+	</div>;
 }
 
 export function CustomWhitelist():React.JSX.Element {
@@ -148,6 +208,7 @@ function Portal():React.JSX.Element{
 	const{data,isPending}=authClient.useSession();const user=getAuthUser(data);const isAuthenticated=Boolean(user&&!user.isAnonymous);
 	const[redirections,setRedirections]=useState<Redirection[]>([]);const[loading,setLoading]=useState(true);const[busy,setBusy]=useState(false);const[error,setError]=useState<string>();const[formMode,setFormMode]=useState<string|null>(null);const[confirmingAlias,setConfirmingAlias]=useState<Redirection|null>(null);
 	const[formError,setFormError]=useState<string>();
+	const[subaddressAlias,setSubaddressAlias]=useState<Redirection|null>(null);
 	const[verification,setVerification]=useState<{email:string;status:'missing'|'pending'|'sent';form?:FormState}|null>(null);
 	const[verificationError,setVerificationError]=useState<string>();
 	const[whitelists,setWhitelists]=useState<WhitelistList[]>([]);
@@ -178,7 +239,7 @@ function Portal():React.JSX.Element{
 		if(form.destinationAddress.trim().toLowerCase()!==editing.destinationAddress && !verifiedInDialog){const result=await checkDestination(form.destinationAddress,'request');if(result.status!=='verified'&&result.status!=='disabled'){setVerification({email:result.email,status:result.status,form});setVerificationError(undefined);return;}}
 		await api(`/api/redirections/${editing.id}`,{method:'PUT',body:JSON.stringify(form)});setVerification(null);setFormMode(null);await load();
 	}catch(saveError){if(saveError instanceof ApiError&&saveError.code==='DESTINATION_VERIFICATION_REQUIRED'){setVerification({email:saveError.email??form.destinationAddress,status:saveError.verificationStatus??'pending',form});setVerificationError(undefined);}else setFormError(saveError instanceof Error?saveError.message:'Could not save alias.');}finally{setBusy(false);}}
-	async function continueVerification(action:'check'|'request'):Promise<void>{if(!verification)return;setBusy(true);setVerificationError(undefined);try{const result=await checkDestination(verification.email,action);if(result.status==='verified'||result.status==='disabled'){const form=verification.form;setVerification(null);if(form)await save(form,true);else await load();}else{setVerification({...verification,status:result.status});if(action==='check')setVerificationError('This address is still awaiting verification. Open the link in your inbox, then try again.');}}catch(cause){setVerificationError(cause instanceof Error?cause.message:'Could not check verification.');}finally{setBusy(false);}}
+	async function continueVerification(action:'check'|'request'|'resend'):Promise<void>{if(!verification)return;setBusy(true);setVerificationError(undefined);try{const result=await checkDestination(verification.email,action);if(result.status==='verified'||result.status==='disabled'){const form=verification.form;setVerification(null);if(form)await save(form,true);else await load();}else{setVerification({...verification,status:result.status});if(action==='check')setVerificationError('This address is still awaiting verification. Open the link in your inbox, then try again.');}}catch(cause){setVerificationError(cause instanceof Error?cause.message:'Could not check verification.');}finally{setBusy(false);}}
 	async function remove(redirection:Redirection):Promise<void>{setBusy(true);setError(undefined);try{await api(`/api/redirections/${redirection.id}`,{method:'DELETE'});setConfirmingAlias(null);await load();}catch(removeError){setError(removeError instanceof Error?removeError.message:'Could not remove alias.');}finally{setBusy(false);}}
 	if(isPending)return <div className={styles.center}>Loading your account…</div>;
 	if(!user||user.isAnonymous)return <div className={styles.center}><h1>Sign in required</h1><p>Sign in with CorePass to manage your aliases.</p><Link className={styles.primaryLink} to="/login">Sign in</Link></div>;
@@ -187,11 +248,12 @@ function Portal():React.JSX.Element{
 		{error&&<div className={styles.error} role="alert">{error}<button onClick={()=>setError(undefined)} aria-label="Dismiss"><X size={18} aria-hidden="true"/></button></div>}
 			<section className={styles.billingBar}><div><strong>{money(pricePerPeriodCents)} per alias per 30 days</strong><span>{hasPaymentMethods?'Use Payment on an alias to extend it. One-time payments cost $100 for 12 periods or $190 for 24 periods. Sponsored aliases remain free.':'New payments are temporarily unavailable. Existing paid time remains on your aliases; sponsored aliases remain free.'}</span></div></section>
 		{loading?<div className={styles.empty}>Loading aliases…</div>:redirections.length===0?<div className={styles.empty}><h2>No aliases yet</h2><p>Choose an address and complete payment to add your first alias.</p><Link className={styles.primaryLink} to="/account/order"><Plus size={18} aria-hidden="true"/>Order new alias</Link></div>:<><div className={styles.aliasTableToolbar}><span>{redirections.length} {redirections.length===1?'alias':'aliases'}</span><label>Order by <select value={aliasSort} onChange={event=>setAliasSort(event.target.value as typeof aliasSort)}><option value="expiry">Expiration date</option><option value="address-asc">Address A–Z</option><option value="address-desc">Address Z–A</option></select></label></div><div className={styles.aliasTableScroll}><table className={styles.aliasTable}><thead><tr><th scope="col">Alias</th><th scope="col">Forwards to</th><th scope="col">Status and expiration</th><th scope="col">Actions</th></tr></thead><tbody>{sortedRedirections.map((item)=><tr key={item.id}>
-			<td><div className={styles.aliasTableCell}><strong>{item.sourceAddress}</strong>{item.preservePlus&&<small>+ tag kept in forwarding header</small>}{item.whitelistMode==='custom'&&<small>Whitelist: {whitelists.find(list=>list.id===item.whitelistId)?.name??'Unavailable'}</small>}</div></td>
+			<td><div className={styles.aliasTableCell}><strong>{item.sourceAddress}</strong>{item.subaddressCount>0&&<small>{item.subaddressCount} custom {item.subaddressCount===1?'tag':'tags'}{item.unverifiedSubaddressCount>0?` · ${item.unverifiedSubaddressCount} need verification`:''}</small>}{item.preservePlus&&<small>+ tag kept in forwarding header</small>}{item.whitelistMode==='custom'&&<small>Whitelist: {whitelists.find(list=>list.id===item.whitelistId)?.name??'Unavailable'}</small>}</div></td>
 			<td><div className={styles.aliasTableCell}><span>{item.destinationAddress}</span>{item.destinationVerification==='verified'&&<small>Verified for forwarding</small>}{(item.destinationVerification==='missing'||item.destinationVerification==='pending')&&<small>Verification required before forwarding</small>}{item.destinationVerification==='unknown'&&<small>Verification status unavailable</small>}</div></td>
 			<td><div className={`${styles.aliasTableCell} ${item.active?styles.active:styles.expired}`}>{item.sponsored?<><strong>{item.sponsoredLevel===1?'Free sponsored':item.sponsoredLevel===2?'Early adopter':'Sponsored'}</strong><span>No payment required</span></>:<><strong>{!item.active?'Delivery paused':item.subscriptionStatus==='checkout_pending'?'Checkout pending':item.subscriptionStatus==='active'&&item.active&&!item.cancelAtPeriodEnd?'Subscribed':item.active?`${item.remainingDays} days left`:'Inactive'}</strong><span>{item.graceUntil?`Access until ${new Date(item.graceUntil).toLocaleDateString()}`:item.cancelAtPeriodEnd&&item.expiresAt?`Ends ${new Date(item.expiresAt).toLocaleDateString()}`:item.expiresAt?`Expires ${new Date(item.expiresAt).toLocaleDateString()}`:hasPaymentMethods?'Payment required':'Payments unavailable'}</span></>}</div></td>
 			<td><div className={styles.rowActions}>
 				{(item.destinationVerification==='missing'||item.destinationVerification==='pending')&&<button disabled={busy} onClick={()=>{setVerification({email:item.destinationAddress,status:item.destinationVerification==='missing'?'missing':'pending'});setVerificationError(undefined);}}>Verify destination</button>}
+				<button disabled={busy} onClick={()=>setSubaddressAlias(item)}><Mail size={16} aria-hidden="true"/>Subaddresses</button>
 				<button onClick={()=>setFormMode(item.id)}><Pencil size={16} aria-hidden="true"/>Edit</button>
 				{!item.sponsored&&<>
 					{!item.orderable?<span className={styles.providerNote}>Reserved address · new orders unavailable</span>:null}
@@ -216,7 +278,8 @@ function Portal():React.JSX.Element{
 				<div className={styles.paymentActions}><button type="button" className={styles.secondary} disabled={busy} onClick={()=>setPaymentAlias(null)}>Cancel</button><button type="button" className={styles.primary} disabled={busy} onClick={()=>void(paymentChoice==='corepay-recurring'?checkout(paymentAlias.id):extend(paymentAlias.id,paymentChoice==='corepay-once'?'corepay':paymentChoice))}><CreditCard size={17} aria-hidden="true"/>{busy?'Opening checkout…':'Continue to checkout'}</button></div>
 			</section></div>}
 		{formMode&&<div className={styles.modalBackdrop} role="presentation" onMouseDown={(event)=>{if(event.currentTarget===event.target)setFormMode(null);}}><section className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="redirection-form-title"><h2 id="redirection-form-title">Edit alias</h2><p>Changes apply immediately and do not affect your paid expiry.</p>{formError&&<p className={styles.paymentError} role="alert">{formError}</p>}<RedirectionForm key={formMode} editing busy={busy} whitelists={whitelists} initial={editing?{sourceAddress:editing.sourceAddress,destinationAddress:editing.destinationAddress,preservePlus:editing.preservePlus,whitelistMode:editing.whitelistMode ?? 'default',whitelistId:editing.whitelistId,requireSignature:editing.requireSignature ?? false}:EMPTY_FORM} onCancel={()=>setFormMode(null)} onSave={save}/></section></div>}
-		{verification&&<DestinationVerificationDialog email={verification.email} status={verification.status} busy={busy} error={verificationError} onCancel={()=>{setVerification(null);setVerificationError(undefined);}} onCheck={()=>void continueVerification('check')} onRequest={()=>void continueVerification('request')}/>}
+		{subaddressAlias&&<SubaddressDialog alias={subaddressAlias} onClose={()=>setSubaddressAlias(null)}/>}
+		{verification&&<DestinationVerificationDialog email={verification.email} status={verification.status} busy={busy} error={verificationError} onCancel={()=>{setVerification(null);setVerificationError(undefined);}} onCheck={()=>void continueVerification('check')} onRequest={()=>void continueVerification('request')} onResend={()=>void continueVerification('resend')}/>}
 		{confirmingAlias&&<ConfirmDialog title="Remove alias?" description={<>Remove <strong>{confirmingAlias.sourceAddress}</strong>? This cannot be undone, and remaining paid time will be lost. {confirmingAlias.paymentProvider==='corepay'?'Cancel the recurring payment with your provider first; removing this alias cannot cancel it.':''}</>} confirmLabel="Remove alias" destructive busy={busy} onCancel={()=>setConfirmingAlias(null)} onConfirm={()=>void remove(confirmingAlias)}/>}
 	</div></main>;
 }

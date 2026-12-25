@@ -38,6 +38,23 @@ test('a pending destination is not created or emailed again', async () => {
 	assert.deepEqual(calls, ['GET', 'GET']);
 });
 
+test('an explicit resend attempts to email a pending destination', async () => {
+	const calls = [];
+	globalThis.fetch = async (url, init) => {
+		calls.push(init?.method ?? 'GET');
+		return init?.method === 'POST' ? Response.json({success: true, result: {email: 'private@example.com', verified: null}}) : response(String(url).includes('verified=false') ? [{email: 'private@example.com', verified: null}] : []);
+	};
+	assert.equal(await requestDestinationVerification(environment(), 'user-id', 'private@example.com', true), 'sent');
+	assert.deepEqual(calls, ['GET', 'GET', 'POST']);
+});
+
+test('Cloudflare resend cooldown returns an actionable rate-limit error', async () => {
+	globalThis.fetch = async (url, init) => init?.method === 'POST'
+		? Response.json({success: false, errors: [{code: 2025, message: 'Verification email has been sent too recently'}]}, {status: 400})
+		: response(String(url).includes('verified=false') ? [{email: 'private@example.com', verified: null}] : []);
+	await assert.rejects(() => requestDestinationVerification(environment(), 'user-id', 'private@example.com', true), error => error instanceof DestinationVerificationError && error.status === 429 && error.message.includes('recently'));
+});
+
 test('a missing destination creates one verification request', async () => {
 	const calls = [];
 	globalThis.fetch = async (url, init) => {

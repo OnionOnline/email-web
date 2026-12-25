@@ -11,6 +11,7 @@ type AddressList = {
 	result_info?: {total_pages?: number};
 };
 type AddressCreated = {success: boolean; result?: DestinationAddress};
+type ApiFailure = {success?: boolean; errors?: {code?: number; message?: string}[]};
 
 export type DestinationStatus = 'disabled' | 'missing' | 'pending' | 'verified';
 export type VerificationRequestStatus = DestinationStatus | 'sent';
@@ -18,6 +19,7 @@ export type VerificationRequestStatus = DestinationStatus | 'sent';
 const MAX_PAGES = 10;
 const PAGE_SIZE = 50;
 const DAY_SECONDS = 86_400;
+const RESEND_COOLDOWN_SECONDS = 600;
 
 export class DestinationVerificationError extends Error {
 	readonly status: number;
@@ -46,9 +48,10 @@ async function apiRequest<T extends {success: boolean}>(env: VerificationEnv, ur
 	} catch {
 		throw new DestinationVerificationError('Destination verification could not be checked. Please try again.');
 	}
-	let body: T;
-	try {body = await response.json() as T;}
+	let body: T & ApiFailure;
+	try {body = await response.json() as T & ApiFailure;}
 	catch {throw new DestinationVerificationError('Destination verification returned an invalid response.');}
+	if (body?.errors?.some(error => error.code === 2025)) throw new DestinationVerificationError('A verification email was sent recently. Please wait before requesting another.', 429);
 	if (!response.ok || !body?.success) throw new DestinationVerificationError('Destination verification could not be checked. Please try again.');
 	return body;
 }
@@ -99,24 +102,28 @@ async function reserveVerificationRequest(env: VerificationEnv, userId: string, 
 	const result = await env.DB.prepare(`INSERT INTO destination_verification_request (id, userId, email, requestedAt)
 		SELECT ?, ?, ?, ? WHERE
 		(SELECT COUNT(*) FROM destination_verification_request WHERE userId = ? AND requestedAt > ?) < 5
-		AND (SELECT COUNT(*) FROM destination_verification_request WHERE requestedAt > ?) < 50`)
-		.bind(crypto.randomUUID(), userId, email, now, userId, now - DAY_SECONDS, now - DAY_SECONDS).run();
-	if (result.meta.changes !== 1) throw new DestinationVerificationError('Too many verification requests. Please try again tomorrow.', 429);
+		AND (SELECT COUNT(*) FROM destination_verification_request WHERE requestedAt > ?) < 50
+		AND NOT EXISTS (SELECT 1 FROM destination_verification_request WHERE email = ? AND requestedAt > ?)`)
+		.bind(crypto.randomUUID(), userId, email, now, userId, now - DAY_SECONDS, now - DAY_SECONDS, email, now - RESEND_COOLDOWN_SECONDS).run();
+	if (result.meta.changes !== 1) throw new DestinationVerificationError('Verification requests are limited. Please wait before trying again.', 429);
 }
 
-export async function requestDestinationVerification(env: VerificationEnv, userId: string, email: string): Promise<VerificationRequestStatus> {
+export async function requestDestinationVerification(env: VerificationEnv, userId: string, email: string, resend = false): Promise<VerificationRequestStatus> {
 	const status = await destinationStatus(env, email);
-	if (status !== 'missing') return status;
+	if (status === 'verified' || status === 'disabled') return status;
+	if (status === 'pending' && !resend) return status;
+	if (status === 'missing' && resend) return 'missing';
 	await reserveVerificationRequest(env, userId, email);
 	try {
 		const result = await apiRequest<AddressCreated>(env, apiBase(env), {method: 'POST', body: JSON.stringify({email})});
 		if (!result.result || result.result.email.toLowerCase() !== email) throw new DestinationVerificationError('Destination verification returned an invalid response.');
 		return result.result.verified ? 'verified' : 'sent';
 	} catch (error) {
-		// A second request may have created the same address concurrently. Never
-		// recreate a pending address or send another verification email here.
-		const current = await destinationStatus(env, email).catch(() => 'missing' as const);
-		if (current === 'verified' || current === 'pending') return current;
+		// A second request may have created the same address concurrently.
+		if (!resend && !(error instanceof DestinationVerificationError && error.status === 429)) {
+			const current = await destinationStatus(env, email).catch(() => 'missing' as const);
+			if (current === 'verified' || current === 'pending') return current;
+		}
 		throw error;
 	}
 }
