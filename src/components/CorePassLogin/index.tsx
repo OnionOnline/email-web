@@ -7,7 +7,7 @@ export type CorePassMode = 'login' | 'register' | 'waiting' | 'restore' | 'resto
 type RestoreChallenge = {restoreId: string; expiresAt: number; signaturePath: string; uri: string};
 class RestoreRequestError extends Error {}
 class PasskeyRequestError extends Error {}
-const PASSKEY_CONNECTION_HELP = 'The passkey request did not finish. If you are pairing an Android phone, turn on Bluetooth on both devices, keep the phone nearby and unlocked, then scan a fresh QR code with its camera.';
+const PASSKEY_CONNECTION_HELP = 'The passkey request did not finish. Enable CorePass as a passkey provider and set up fingerprint or Face ID in device settings, then choose CorePass and try again. If no passkey is offered, create or recover your account. When using another device, keep both devices nearby with Bluetooth on.';
 const PASSKEY_GUIDES = [
 	{label: 'Android', preview: '/img/passkey-guides/android-preview.png', animation: '/img/passkey-guides/android.gif'},
 	{label: 'iOS', preview: '/img/passkey-guides/ios-preview.png', animation: '/img/passkey-guides/ios.gif'},
@@ -35,7 +35,8 @@ async function postRestore<T>(path: string, body: object): Promise<T> {
 function errorMessage(error: unknown, fallback: string): string {
 	if (error instanceof Error) {
 		if (error instanceof RestoreRequestError || error instanceof PasskeyRequestError) return error.message;
-		if (error.name === 'NotAllowedError' || /devices? (?:couldn.t|could not|can.t|cannot) connect|bluetooth/i.test(error.message)) return PASSKEY_CONNECTION_HELP;
+		if (('code' in error && error.code === 'ERROR_AUTHENTICATOR_GENERAL_ERROR') || error.name === 'UnknownError') return PASSKEY_CONNECTION_HELP;
+		if (error.name === 'NotAllowedError' || /operation either timed out|was not allowed|biometric|fingerprint|authenticator was unable|devices? (?:couldn.t|could not|can.t|cannot) connect|bluetooth/i.test(error.message)) return PASSKEY_CONNECTION_HELP;
 		if (error.name === 'AbortError' || /cancelled|canceled|aborted/i.test(error.message)) return 'The passkey prompt was closed. Try again when you’re ready.';
 		if (error.name === 'NotSupportedError') return 'This browser cannot use passkeys. Try a supported browser.';
 		if (error.name === 'InvalidStateError') return 'This passkey is already registered. Try signing in or choose another passkey.';
@@ -46,7 +47,8 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 function passkeyResultError(error: {code?: string; message?: string}, fallback: string): Error {
-	if (error.code === 'AUTH_CANCELLED' || error.code === 'ERROR_CEREMONY_ABORTED' || error.code === 'ERROR_AUTHENTICATOR_GENERAL_ERROR') return new PasskeyRequestError(PASSKEY_CONNECTION_HELP);
+	if (error.code === 'AUTH_CANCELLED' || error.code === 'ERROR_CEREMONY_ABORTED') return new PasskeyRequestError('The passkey prompt was closed. Try again when you’re ready.');
+	if (error.code === 'ERROR_AUTHENTICATOR_GENERAL_ERROR') return new PasskeyRequestError(PASSKEY_CONNECTION_HELP);
 	return new Error(error.message || fallback);
 }
 
@@ -60,6 +62,7 @@ export default function CorePassLogin({pendingRegistration, mode, setMode}: {pen
 	const guideReplayCount = useRef(0);
 	const pollActive = useRef(true);
 	const missingRegistrationChecks = useRef(0);
+	const anonymousSessionStarted = useRef(false);
 
 	function navigate(next: CorePassMode): void {
 		setError(undefined);
@@ -69,14 +72,14 @@ export default function CorePassLogin({pendingRegistration, mode, setMode}: {pen
 	useEffect(() => {pollActive.current = true; return () => {pollActive.current = false;};}, []);
 
 	useEffect(() => {
-		if (!pendingRegistration) return;
+		if (!pendingRegistration || mode !== 'login') return;
 		let active = true;
 		void fetch('/api/corepass/status', {credentials: 'same-origin', cache: 'no-store'})
 			.then(async (response) => response.ok ? response.json() as Promise<{hasPasskey: boolean; coreId: string | null}> : null)
-			.then((status) => {if (active && pollActive.current) navigate(status?.hasPasskey && !status.coreId ? 'waiting' : 'register');})
-			.catch(() => {if (active && pollActive.current) navigate('register');});
+			.then((status) => {if (active && pollActive.current) setMode(status?.hasPasskey && !status.coreId ? 'waiting' : 'register');})
+			.catch(() => {if (active && pollActive.current) setMode('register');});
 		return () => {active = false;};
-	}, [pendingRegistration]);
+	}, [pendingRegistration, mode, setMode]);
 
 	useEffect(() => {
 		if (mode !== 'waiting') return;
@@ -140,8 +143,11 @@ export default function CorePassLogin({pendingRegistration, mode, setMode}: {pen
 	async function register(): Promise<void> {
 		setError(undefined); setBusy(true); missingRegistrationChecks.current = 0;
 		try {
-			const started = await authClient.signIn.anonymous();
-			if (started.error) throw new Error(started.error.message || 'Could not start registration.');
+			if (!pendingRegistration && !anonymousSessionStarted.current) {
+				const started = await authClient.signIn.anonymous();
+				if (started.error) throw new Error(started.error.message || 'Could not start registration.');
+				anonymousSessionStarted.current = true;
+			}
 			const added = await authClient.passkey.addPasskey({name: 'CorePass'});
 			if (added.error) throw passkeyResultError(added.error, 'Could not add a CorePass passkey.');
 			setMode('waiting');
@@ -194,6 +200,7 @@ export default function CorePassLogin({pendingRegistration, mode, setMode}: {pen
 	}
 
 	return <div className={styles.corepassLogin}>
+		{error && <p className={styles.error} role="alert">{error}</p>}
 		{mode === 'login' && <>
 			<button className={styles.corepassButton} type="button" onClick={() => void login()} disabled={busy}><img src="/img/corepass.svg" width="24" height="24" alt=""/>{busy ? 'Opening CorePass…' : 'Continue with CorePass'}</button>
 			<div className={styles.corepassLinks}><button type="button" onClick={() => navigate('register')}>Create an account</button><button type="button" onClick={() => navigate('restore')}>Recover account</button></div>
@@ -217,6 +224,5 @@ export default function CorePassLogin({pendingRegistration, mode, setMode}: {pen
 		<dialog ref={guideDialog} className={styles.passkeyGuideDialog} onClose={() => setSelectedGuide(null)} onClick={(event) => {if (event.target === event.currentTarget) guideDialog.current?.close();}} aria-label={selectedGuide ? `${selectedGuide.label} CorePass passkey guide` : 'CorePass passkey guide'}>
 			{selectedGuide && <><div className={styles.passkeyGuideDialogHeader}><strong>{selectedGuide.label}: choose CorePass for passkeys</strong><button type="button" onClick={() => guideDialog.current?.close()} aria-label="Close guide">×</button></div><img key={guideRun} src={`${selectedGuide.animation}?replay=${guideRun}`} alt={`Animated steps to set CorePass as the passkey provider on ${selectedGuide.label}`} width="415" height="480"/></>}
 		</dialog>
-		{error && <p className={styles.error} role="alert">{error}</p>}
 	</div>;
 }
