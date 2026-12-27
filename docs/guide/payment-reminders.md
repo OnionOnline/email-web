@@ -3,7 +3,7 @@ title: Payment reminders and alias deletion
 sidebar_position: 3.6
 ---
 
-# Payment reminders and alias deletion
+## Payment reminders and alias deletion
 
 The alias forwarding destination receives expiry notices through the portal Worker’s email sending binding. A separate account notification email is optional and can be managed in [account settings](/account/settings).
 
