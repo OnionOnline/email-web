@@ -5,24 +5,85 @@ title: Post-Quantum Email Encryption
 
 # Post-Quantum Email Encryption
 
-Post-quantum cryptography (PQC) protects public-key operations against a future large quantum computer. Such a computer could break RSA and the elliptic-curve algorithms used by Ed25519 signatures and X25519 encryption. An attacker can store encrypted mail now and try to decrypt it later. **Post-quantum encryption protects confidentiality; post-quantum signatures protect authentication.** You need both, plus sound key handling and a compatible receiving client, for both properties. AES-256 remains a suitable symmetric cipher; the urgent change is to the public-key operation that protects its one-time session key.
-
-Hybrid algorithms combine a classical operation with a post-quantum one. Under the assumptions of the standardized construction, the encryption remains confidential if at least one component remains secure. A hybrid signature requires both signature components to verify. [RFC 9580](https://www.rfc-editor.org/rfc/rfc9580.html) defines modern OpenPGP, and [RFC 9980](https://www.rfc-editor.org/rfc/rfc9980.html) defines its post-quantum algorithms.
+For new Onion Email keys, choose **Modern PQ** when your mail client and your contacts’ clients support both algorithms below. The profile combines post-quantum and classical algorithms for both signing and encryption. This helps protect messages that someone could store today and try to decrypt later with a quantum computer.
 
 ## Choose a configuration
 
-| Use case | Signing | Encryption | Compatibility |
-| --- | --- | --- | --- |
-| Traditional | Ed25519 | X25519 | Broadest; neither public-key operation is post-quantum |
-| Existing GnuPG users | Ed25519 or another supported classical key | Hybrid ML-KEM | GnuPG-compatible tools only; signatures remain classical |
-| RFC 9980 deployment | ML-DSA-65+Ed25519 | ML-KEM-768+X25519 | Requires software supporting both RFC 9980 operations |
-| Larger RFC 9980 parameters | ML-DSA-87+Ed448 | ML-KEM-1024+X448 | Larger keys and signatures; support is optional |
+| Profile | Key format | Signing + encryption |
+| --- | --- | --- |
+| Modern PQ | OpenPGP v6 | ML-DSA-87/Ed448 + ML-KEM-1024/X448 |
+| GnuPG hybrid encryption | LibrePGP | Ed448 + ML-KEM-1024/X448 |
+| Traditional | OpenPGP | Ed25519 + X25519 |
 
-For new deployments **where every participant supports RFC 9980**, the ML-DSA-65+Ed25519 and ML-KEM-768+X25519 pair is a practical balance. Use a version 6 certificate, a 256-bit fingerprint, AES-256 for message encryption, and PGP/MIME in a capable mail client. SHA-512 can be selected where supported and appropriate; RFC 9980 defines specific hashing rules for its composite signatures, so a client must follow the standard rather than substitute a hash. The larger pair is available in the standard but is not required of every implementation. **Do not silently fall back** to a classical-only recipient key if long-term confidentiality is required.
+With **Modern PQ**, ML-DSA-87 and Ed448 work together for signatures. A certificate can use a separate signing subkey. Both signatures must verify. The encryption subkey uses ML-KEM-1024 and X448 together to protect the session key for each message. [RFC 9580](https://www.rfc-editor.org/rfc/rfc9580.html) defines OpenPGP v6, and [RFC 9980](https://www.rfc-editor.org/rfc/rfc9980.html#section-2.1) defines these two combinations. Some clients support v6 without supporting both combinations.
 
-The Onion Email gateway recognizes encrypted OpenPGP mail; it does not generate, manage, or verify post-quantum keys or signatures for you. The [browser extension](/docs/guide/browser-extension) currently uses GnuPG in RFC 4880 compatibility mode for encryption, so do not assume its compose workflow supports these new certificate and message formats. Check your actual sender and recipient clients together before relying on PQC mail.
+The Onion Email gateway recognizes encrypted OpenPGP mail. Your mail client manages keys, encrypts messages and verifies signatures. With the [multi-application connector](/docs/guide/openpgp-connector), choose an application that supports both Modern PQ algorithms. Older GnuPG-only extension builds use RFC 4880 compatibility mode.
 
-## Check GnuPG and create an encryption key
+## Compare v4, v5 and v6
+
+| Feature                  | Legacy           | LibrePGP         | Modern           |
+| ------------------------ | ---------------- | ---------------- | ---------------- |
+| Key format               | v4               | v5               | v6               |
+| RSA                      | Yes              | Engine-dependent | Yes              |
+| Ed25519                  | Yes              | Engine-dependent | Yes              |
+| Ed448                    | Engine-dependent | Yes              | Yes              |
+| Hybrid Kyber encryption  | No               | Yes              | Format-dependent |
+| Standardized ML-KEM      | No               | Engine-dependent | Yes              |
+| ML-DSA hybrid signatures | No               | Engine-dependent | Yes              |
+| SLH-DSA signatures       | No               | Engine-dependent | Engine-dependent |
+
+**Yes** means the format has a way to represent the feature. Both applications must support the same packet encoding and algorithms. **Engine-dependent** includes vendor-specific implementations and clients with no support. The [RFC 9980 algorithms](https://www.rfc-editor.org/rfc/rfc9980.html#section-2.1) use v6 keys. A LibrePGP hybrid labeled Kyber or ML-KEM uses a different encoding.
+
+- **Legacy v4** is widely used for classical keys. A GnuPG v4 primary can have a newer hybrid subkey. Check each packet separately.
+- **LibrePGP v5** is used by GnuPG for its hybrid encryption keys. Ed448 signatures alone are classical.
+- **Modern v6** follows [RFC 9580](https://www.rfc-editor.org/rfc/rfc9580.html). A v6 RSA or Ed25519 key can still be entirely classical. For Modern PQ, check both the signing and encryption algorithms.
+
+A v4 fingerprint has 40 hexadecimal characters. Both v5 and v6 fingerprints have 64, so length alone cannot distinguish them. Verify the full fingerprint with your contact and check the version in the application.
+
+## Create a Modern PQ certificate
+
+### Sequoia sq
+
+The following example uses Sequoia sq 1.5.1. Check that `sq key generate --help` lists `mldsa87-ed448`. Replace the email address with yours. A personal name is optional.
+
+```bash
+sq key generate --own-key \
+	--email=alice@onion.email \
+	--profile=rfc9580 \
+	--cipher-suite=mldsa87-ed448
+```
+
+Protect the key when prompted and keep the revocation certificate offline. Use `sq key list` to check the fingerprint. In the extension, open **Settings → OpenPGP applications**, enable Sequoia, and refresh keys. Select **OpenPGP v6 only** and **Require hybrid PQ** for both encryption and signatures if you want to require this level of protection. Save the settings and use **Sign & Encrypt**. Unlock the protected software key when prompted or use the Sequoia key store.
+
+### GpgFrontend
+
+Start with [Install and use GpgFrontend](/docs/guide/gpgfrontend) to select an rPGP database, import a certificate and test encryption. An Ed448 signing key paired with ML-KEM-1024/X448 provides hybrid encryption. Modern PQ also requires a hybrid signing key.
+
+[GpgFrontend’s post-quantum guide](https://gpgfrontend.bktus.com/guides/post-quantum/) describes how to generate these keys with the [rPGP engine](https://github.com/rpgp/rpgp). GpgFrontend labels this support experimental.
+
+1. Select the **rPGP** engine. Open **KeyPair Management → New Keypair** and enter your identity.
+2. Enable **Expert Mode**. Under **Key Details**, choose **ML-DSA-87 + Ed448** for the primary key and **ML-KEM-1024 + X448** for the encryption subkey.
+3. Confirm **OpenPGP v6** for both keys. Set their expiry dates, protect the private key with a passphrase, review the settings and select **Generate**.
+4. Export the public certificate. Check for algorithm ID **31** on the primary key and **36** on the encryption subkey. Share the full primary fingerprint through a separate trusted channel.
+
+Before using the certificate for mail, exchange a signed and encrypted test message in both directions. Check that each client decrypts the message and verifies the hybrid signature. Use PGP/MIME and AES-256 where supported. Send separate messages to contacts with classical-only keys so their keys cannot unlock the same message.
+
+## Key and message sizes
+
+The table compares the raw fields of the Modern PQ profile with those of Ed448 and X448 alone.
+
+| Component | Classical | Modern PQ |
+| --- | ---: | ---: |
+| Signing public key | 57 B | 2,649 B |
+| Signature | 114 B | 4,741 B |
+| Encryption public key | 56 B | 1,624 B |
+| Encapsulation per recipient | 56 B | 1,624 B |
+
+These totals include only the algorithm fields listed in [RFC 9980](https://www.rfc-editor.org/rfc/rfc9980.html#section-11). The wrapped session key, OpenPGP packet framing, binding signatures, MIME and ASCII armor add overhead.
+
+## GnuPG compatibility examples
+
+**GnuPG 2.5.24 cannot generate the Modern PQ signing key.** The LibrePGP examples below provide hybrid encryption with classical signatures. GpgFrontend’s rPGP engine cannot import GnuPG’s version 5 ML-KEM keys.
 
 **[GnuPG 2.5.1](https://lists.gnupg.org/pipermail/gnupg-announce/2024q3/000485.html) is the minimum version** for LibrePGP hybrid encryption with the final ML-KEM format. [GnuPG 2.5.0](https://dev.gnupg.org/T7189.html) introduced the `pqc` profile with an experimental key format that later versions cannot use.
 
@@ -35,7 +96,9 @@ Supported algorithms:
 Pubkey: RSA, Kyber, ELG, DSA, ECDH, ECDSA, EDDSA
 ```
 
-`Kyber` indicates support for ML-KEM encryption. Post-quantum signatures require separate ML-DSA support. Replace the example address with your own when generating a key.
+`Kyber` indicates support for ML-KEM encryption. Modern PQ signatures also require ML-DSA support. To create a GnuPG key, choose **one** of the two LibrePGP examples and replace the sample identity with your own.
+
+### GnuPG’s default hybrid encryption profile
 
 ```bash
 gpg --version
@@ -44,9 +107,25 @@ gpg --quick-generate-key \
 	pqc default 3y
 ```
 
-`--quick-generate-key` creates a certificate; `pqc` selects GnuPG's LibrePGP post-quantum encryption profile; `default` gives the primary key its default signing/certification use; `3y` sets a three-year expiry. On the tested build, this produced an Ed25519 signing/certification primary key and a hybrid Kyber/Brainpool encryption subkey. It **does not** create a post-quantum signing key. GnuPG's LibrePGP format is not interchangeable with RFC 9980 version 6 certificates.
+The `pqc` profile on the tested build created an Ed25519 primary key for signing and certification and a hybrid Kyber/Brainpool subkey for encryption. `3y` sets a three-year expiry for the primary key.
 
-The optional RFC 9980 mode (`--allow-9980`) requires **[GnuPG 2.5.23](https://dev.gnupg.org/T8425.html) or later**.
+### Ed448 signing with hybrid ML-KEM-1024 and X448 encryption
+
+Use this LibrePGP profile when both mail clients support [GnuPG's hybrid encryption](https://lists.gnupg.org/pipermail/gnupg-devel/2024-May/035537.html) and you want Ed448 for signing and certification.
+
+```bash
+gpg --default-new-key-algo "ed448/cert,sign+kyber1024_cv448/encr" \
+	--quick-generate-key "Alice <alice@onion.email>" \
+	default default 3y
+```
+
+The two `default` arguments tell GnuPG to use the algorithms and key usages specified by [`--default-new-key-algo`](https://www.gnupg.org/documentation/manuals/gnupg/OpenPGP-Key-Management.html). When you [inspect the certificate](#inspect-and-share-your-public-certificate), look for `ed448` with `[SC]` on the primary key and `ky1024_cv448` with `[E]` on the encryption subkey. **Encryption is hybrid post-quantum. Ed448 signatures remain classical.**
+
+On GnuPG 2.5.24, `3y` sets a three-year lifetime for the primary key. The subkey has no separate expiry date.
+
+### Limits of GnuPG’s RFC 9980 mode
+
+The `--allow-9980` option requires **[GnuPG 2.5.23](https://dev.gnupg.org/T8425.html) or later**.
 
 ```bash
 gpg --allow-9980 --quick-generate-key \
@@ -54,11 +133,11 @@ gpg --allow-9980 --quick-generate-key \
 	pqc9980 default 3y
 ```
 
-`--allow-9980` enables GnuPG's RFC 9980 mode, and `pqc9980` chooses its corresponding profile. **This is not a recipe for a fully interoperable RFC 9980 certificate.** In our GnuPG 2.5.24 test it created an Ed25519 version 6 primary key but a version 5 `mlk768_bp384` encryption subkey. RFC 9980 defines ML-KEM-768+X25519 and ML-KEM-1024+X448 in version 6 keys; its standard does not define this default subkey combination. The tested build could encrypt to the generated key without enforcement, but `--require-pqc-encryption` rejected it as an unusable public key. Inspect your generated certificate and test both directions before distributing it. Use a confirmed RFC 9980 implementation for the RFC profile below.
+On GnuPG 2.5.24, this command created an Ed25519 v6 primary key and a v5 `mlk768_bp384` encryption subkey. The build could encrypt to the generated key without enforcement, but `--require-pqc-encryption` rejected it. For hybrid signatures and encryption on v6 keys, follow [Create a Modern PQ certificate](#create-a-modern-pq-certificate).
 
-## Inspect and share your public certificate
+### Inspect and share your public certificate
 
-For a GnuPG key, omit `--allow-9980` for the LibrePGP profile and add it for `pqc9980` material:
+Use these commands for the LibrePGP examples. Add `--allow-9980` when inspecting `pqc9980` material.
 
 ```bash
 gpg --list-keys --with-subkey-fingerprint alice@onion.email
@@ -66,11 +145,11 @@ gpg --armor --export alice@onion.email > alice-public.asc
 gpg --list-packets alice-public.asc
 ```
 
-The `pub` line is the primary signing/certification key, `sub` is the encryption subkey, and the long hex strings below them are their **different** fingerprints. Inspect algorithm names, creation and expiration dates, and usage flags: `[S]` sign, `[C]` certify, `[E]` encrypt, `[A]` authenticate. `--list-packets` also shows packet versions and algorithm IDs. Share only `alice-public.asc`, never your private key. Give contacts the full primary fingerprint through a trusted channel, independent of email. A key server or direct HTTPS key file can distribute the certificate, but publication alone does not authenticate it.
+The `pub` line identifies the primary key and `sub` identifies the encryption subkey. Check their **different** fingerprints, algorithms, creation dates and expiration dates. The usage flags indicate signing (`[S]`), certification (`[C]`), encryption (`[E]`) and authentication (`[A]`). `--list-packets` also shows packet versions and algorithm IDs. Share only `alice-public.asc`, never your private key. Give contacts the full primary fingerprint through a trusted channel, independent of email. A key server or direct HTTPS key file can distribute the certificate, but publication alone does not authenticate it.
 
-## Encrypt, inspect, decrypt, and sign a test file
+### Encrypt, inspect, decrypt, and sign a test file
 
-These commands use the working GnuPG `pqc` LibrePGP profile above. Alice can test with her own key; when sending to another person, import their public certificate and authenticate its fingerprint first.
+These commands work with either LibrePGP profile above. Alice can test with her own key. When sending to another person, import their public certificate and authenticate its fingerprint first.
 
 ```bash
 printf '%s\n' \
@@ -84,9 +163,9 @@ gpg --list-packets message.txt.asc
 gpg --decrypt message.txt.asc
 ```
 
-`--require-pqc-encryption` rejects encryption when a selected recipient lacks a compatible PQC encryption key; it also requires AES-256. The `--list-packets` command helps inspect the actual recipient packet but is not a substitute for a successful recipient-side decryption test. For a `pqc9980` key, add `--allow-9980` to import, inspection, encryption and decryption commands, **and confirm enforcement succeeds** before treating the output as post-quantum protected.
+`--require-pqc-encryption` requires AES-256 and a compatible PQC encryption key for each recipient. The `--list-packets` command helps inspect the actual recipient packet but is not a substitute for a successful recipient-side decryption test. For a `pqc9980` key, add `--allow-9980` to import, inspection, encryption and decryption commands, **and confirm enforcement succeeds** before treating the output as post-quantum protected.
 
-If Bob already has a signing key, he can sign as he encrypts:
+Bob can sign the message as he encrypts it with Alice’s public key.
 
 ```bash
 gpg --require-pqc-encryption \
@@ -96,32 +175,13 @@ gpg --require-pqc-encryption \
 	--output signed-message.asc message.txt
 ```
 
-This example protects the file with a hybrid encryption subkey. Bob's signature is still **classical** if his signing key is Ed25519 or RSA. For real mail, prefer a compatible client's **PGP/MIME** workflow so the complete body and attachments are handled together. A pasted armored block may be useful for testing, but it does not protect the subject or routing headers. See [manual encryption](/docs/guide/manual-encryption) and [sending requirements](/docs/send).
+This example protects the file with a hybrid encryption subkey. Bob's signature is still **classical** if his signing key is Ed448, Ed25519 or RSA. For real mail, prefer a compatible client's **PGP/MIME** workflow so the complete body and attachments are handled together. A pasted armored block may be useful for testing, but it does not protect the subject or routing headers. See [manual encryption](/docs/guide/manual-encryption) and [sending requirements](/docs/send).
 
 Alice can run `gpg --decrypt signed-message.asc` on Bob's signed ciphertext to decrypt it and check GnuPG's signature result. She must also verify Bob's signing-key fingerprint independently.
 
-## Make a certificate with post-quantum signatures too
-
-GnuPG 2.5.24 does not generate the RFC 9980 hybrid ML-DSA signing key. [GpgFrontend's post-quantum guide](https://gpgfrontend.bktus.com/guides/post-quantum/) documents its **rPGP engine** in version 2.2.3 and later as supporting RFC 9980 version 6 keys. Select that engine, open **KeyPair Management → New Keypair**, enter your identity, then choose **Advanced options → Other profile → Post-Quantum → Full PQC Hybrid**. Review the chosen algorithms before generating. In Expert Mode, choose ML-DSA-65+Ed25519 for the primary signing key and ML-KEM-768+X25519 for the encryption subkey; the key format is locked to version 6 for PQC choices. Set validity and protection, review, then generate. Where supported, ML-DSA-87+Ed448 with ML-KEM-1024+X448 is the larger alternative. Confirm the exported certificate's version, both algorithms and full fingerprint in an RFC 9980-capable client.
-
-The [rPGP project](https://github.com/rpgp/rpgp) supplies the cryptographic engine, but its library API is not a GnuPG command-line interface. GpgFrontend labels this support new and experimental. Its documentation says its rPGP engine cannot read GnuPG's version 5 ML-KEM keys. Keep a working classical key for correspondents whose clients cannot process the new certificate; use separate messages if required, since adding a classical-only recipient to the **same** encrypted message removes the post-quantum confidentiality of that message.
-
-## Key and message sizes
-
-Approximate raw algorithm fields for the smaller RFC 9980 hybrid pair are:
-
-| Component | Classical | Hybrid |
-| --- | ---: | ---: |
-| Ed25519 / ML-DSA-65+Ed25519 public key | 32 B | 1,984 B |
-| Ed25519 / ML-DSA-65+Ed25519 signature | 64 B | 3,373 B |
-| X25519 / ML-KEM-768+X25519 encryption public key | 32 B | 1,216 B |
-| X25519 / ML-KEM-768+X25519 encapsulation material | 32 B | 1,120 B |
-
-These are sums of the component fields, not certificate or email sizes. OpenPGP packet framing, binding signatures, MIME and ASCII armor add overhead. As a rough illustration, a hybrid recipient's encapsulation fields alone add about **1.1 KB** before packet and text encoding; each extra recipient gets its own encrypted session-key packet. Hybrid signing also adds about **3.3 KB** of raw signature fields. The larger parameter set increases these sizes further. See [RFC 9980 algorithm and field tables](https://www.rfc-editor.org/rfc/rfc9980.html#section-2.1).
-
 ## Upgrade and keep keys safely
 
-A classical primary key cannot be converted into ML-DSA. A compatible PQC encryption subkey can be added to an existing GnuPG certificate while retaining the primary fingerprint. Back up your private key first, inspect the result, and check recipient-client support:
+Moving from a classical primary key to Modern PQ requires a new certificate and a new fingerprint. To upgrade only the encryption on an existing GnuPG certificate, you can add a hybrid subkey and keep the primary fingerprint. Back up the private key first and check recipient support.
 
 ```bash
 gpg --list-secret-keys --with-fingerprint alice@onion.email
@@ -129,7 +189,7 @@ gpg --quick-add-key PRIMARY_FINGERPRINT pqc encr 3y
 gpg --list-keys --with-subkey-fingerprint alice@onion.email
 ```
 
-Replace `PRIMARY_FINGERPRINT` with the full fingerprint from the first command. The `pqc` add-key command was tested on GnuPG 2.5.24. A new ML-DSA primary certificate has a **new fingerprint**, which contacts must authenticate. Retain old private keys to decrypt old mail. Use a strong private-key passphrase, an encrypted offline backup, and a securely stored revocation certificate; keep your software updated.
+Replace `PRIMARY_FINGERPRINT` with the full fingerprint from the first command. The `pqc` add-key command was tested on GnuPG 2.5.24. Ask contacts to authenticate the new fingerprint when you switch to Modern PQ. Retain old private keys to decrypt old mail. Use a strong private-key passphrase, an encrypted offline backup, and a securely stored revocation certificate; keep your software updated.
 
 GnuPG can put `allow-9980` in `~/.gnupg/gpg.conf` to enable that mode. It can also put `require-pqc-encryption` there to enforce PQC for all encryption, but that will block classical-only recipients. Prefer the per-command flag when you communicate with both types of contacts. Check the actual algorithm and recipient set rather than assuming an option makes every format interoperable.
 

@@ -8,7 +8,7 @@ You can use any OpenPGP tool that produces ASCII-armored text. These examples us
 
 This method is best for an alias **without a signature requirement**. A signature hidden inside manually pasted ciphertext may not be visible to the Onion Email gateway.
 
-For hybrid post-quantum encryption and signature support, see [Post-Quantum Email Encryption](/docs/post-quantum).
+For a desktop editor with OpenPGP v6 support, [install GpgFrontend and use rPGP](/docs/guide/gpgfrontend). For hybrid post-quantum encryption and signature support, see [Post-Quantum Email Encryption](/docs/post-quantum).
 
 ## With the GnuPG command line
 

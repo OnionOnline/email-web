@@ -20,7 +20,7 @@ hide_title: true
 	</a>
 	<a className="howto-choice" href="/docs/guide/browser-extension">
 		<img src="/img/logo.svg" alt="Onion Email logo" width="72" height="72" />
-		<span className="howto-choice-body"><small>Webmail</small><strong>Onion Email extension</strong><span>Encrypt a draft in your browser with local GnuPG.</span></span>
+		<span className="howto-choice-body"><small>Webmail</small><strong>Onion Email extension</strong><span>Encrypt a draft in your browser with local OpenPGP keys.</span></span>
 		<span className="howto-choice-arrow" aria-hidden="true">↗</span>
 	</a>
 	<a className="howto-choice" href="/docs/guide/thunderbird">
@@ -39,6 +39,8 @@ hide_title: true
 	<div><strong>Encryption is required</strong><span>Use the recipient's OpenPGP public key. Plain text is normally rejected.</span></div>
 	<div><strong>Signing is optional by default</strong><span>Each alias owner can require a signature in their redirection settings. Whitelisted senders may bypass these checks.</span></div>
 </div>
+
+For hybrid v6 encryption in a desktop text editor, follow [Install and use GpgFrontend](/docs/guide/gpgfrontend).
 
 ## Before you begin
 
