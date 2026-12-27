@@ -11,27 +11,24 @@ These instructions describe the multi-application build. If the store version on
 
 ## Install the connector
 
-Use the same computer account as the browser. Install Python 3.10 or later and an OpenPGP application. The installer does not install a browser or cryptographic application for you.
+1. Install an OpenPGP application if you need one, then open **Onion Email → Settings → Connection** in the browser you use for email.
+2. In extension 0.1.5 or later, confirm **System**, choose **All detected browsers** or one browser and click **Copy script**. If your Chromium extension is unpacked, copy the script from that browser to use its exact ID.
+3. Paste the whole block into **Terminal** on macOS or Linux, or **Windows PowerShell** on Windows. Use the same computer account as the browser.
+4. Restart the browser and open **Onion Email → Settings**. **Connected** confirms that the extension reached its connector. Choose **Refresh applications**, check the application and database, then confirm the full fingerprint under **Your identity**.
 
-**Verified releases.** Choose a version with native connector assets on the [releases page](https://github.com/OnionOnline/extension/releases). From a trusted copy of the project, run the matching command below, replacing `TAG` with that exact release tag. The verifier uses the GitHub CLI to check the release workflow, tag and signed checksum manifest before running the installer. If the selected release has no native assets, use a reviewed source checkout for development.
+The script chooses x64 or ARM64, downloads the connector archive and checks its SHA-256 checksum against the value in your extension. It uses `tar` to unpack the files. The host then registers itself for your browsers. You do not need a separate installer, GitHub CLI, GitHub account, Python, or a package manager.
 
-```bash
-python3 scripts/install-release.py TAG
-```
+| System | Tools used for download and verification |
+| --- | --- |
+| macOS | `curl` and `shasum` |
+| Linux | `curl` or `wget`, plus `sha256sum` or `shasum` |
+| Windows | PowerShell’s `Invoke-WebRequest` and `Get-FileHash` |
 
-On Windows use PowerShell.
+**If you see `no assets match the file pattern` for 0.1.4**, update the extension. [Release 0.1.4](https://github.com/OnionOnline/extension/releases/tag/0.1.4) only contains the browser archives. If a checksum check fails, stop and check the version.
 
-```powershell
-py -3 scripts/install-release.py TAG
-```
+**Development builds** read a local connector archive and checksum from the project’s `dist/` directory. See the [native connector guide](https://github.com/OnionOnline/extension/blob/main/docs/native-host.md) for source builds and optional attestation checks.
 
-**Development setup.** From a reviewed source checkout run `python3 scripts/setup-native.py` or `py -3 scripts/setup-native.py` on Windows. The source build on Windows requires PyInstaller. The command in a tagged build verifies the release. A development build downloads the current main branch. Review that source before running it.
-
-1. The installer checks supported browsers and local OpenPGP applications and registers the connector for your account. Use `--browser firefox` or `--browser brave` to limit registration. An unpacked Chromium build needs `--extension-id` followed by its exact ID from Settings.
-2. Restart your browser and open **Onion Email → Settings**. A valid manifest means that the registration file passed inspection. **Connected** in the extension confirms a browser exchange.
-3. Select **Refresh applications**. Check the application name, version and database. Save your choice, then check the full fingerprint under **Your identity**. Repeat your preferences in each browser.
-
-Firefox editions share a native messaging location. Chrome, Chromium, Edge, Brave, Opera and Vivaldi use browser-specific locations. Support for browser derivatives and sandboxed installations varies. Safari needs separate integration. The installer leaves Tor Browser unchanged.
+Firefox editions share a native messaging location. Chrome, Chromium, Edge, Brave, Opera and Vivaldi use browser-specific locations. Support for browser derivatives and sandboxed installations varies. Safari needs separate integration. The script leaves Tor Browser unchanged.
 
 ## Choose an application
 
