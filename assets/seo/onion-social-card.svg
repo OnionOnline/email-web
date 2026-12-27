@@ -30,7 +30,7 @@
 	<rect x="801" y="125" width="327" height="385" rx="28" fill="url(#panel)" stroke="#779b81" stroke-opacity=".55"/>
 	<rect x="823" y="148" width="283" height="340" rx="18" fill="#0e261a" fill-opacity=".58" stroke="#9ac8a5" stroke-opacity=".18"/>
 	<text x="849" y="195" fill="#a9c5b0" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700" letter-spacing="2">PUBLIC ALIAS</text>
-	<text x="849" y="232" fill="#f6f7f0" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="700">alex@onion.email</text>
+	<text x="849" y="232" fill="#f6f7f0" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="700">bob@onion.email</text>
 	<path d="M964 260v30m-10-10 10 10 10-10" fill="none" stroke="#8fbba0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 	<g transform="translate(909 305) scale(1.2)">
 		<path d="M44.617 92 4.79 69V23L44.617 0l39.828 23v46L44.617 92Z" fill="#df3935"/>

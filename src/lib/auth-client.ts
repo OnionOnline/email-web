@@ -1,8 +1,9 @@
 import {createAuthClient} from 'better-auth/react';
 import {anonymousClient} from 'better-auth/client/plugins';
+import {passkeyFetchOptions} from './passkey-flow';
 import {passkeyClient} from '@better-auth/passkey/client';
 
-export const authClient = createAuthClient({plugins: [anonymousClient(), passkeyClient()]});
+export const authClient = createAuthClient({fetchOptions: passkeyFetchOptions, plugins: [anonymousClient(), passkeyClient()]});
 
 export type AuthUser = {
 	id: string;

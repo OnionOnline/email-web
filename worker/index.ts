@@ -175,8 +175,9 @@ function createAuth(request: Request, env: AuthEnv) {
 		// Monero's Node-only WASM loader cannot run in the Workers runtime.
 		plugins: [
 			anonymous(),
-			passkey({rpID: new URL(origin).hostname, rpName: 'Onion Email', origin}),
+			passkey({rpID: new URL(origin).hostname, rpName: 'Onion Email', origin, authenticatorSelection: {residentKey: 'required'}}),
 			corepassPasskey({
+				supportedAlgorithmIDs: [-7, -257],
 				finalize: 'after',
 				publicKeyMismatch: 'reject',
 				deleteAccountWithoutPasskeyAfterMs: 0,

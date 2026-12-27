@@ -1,18 +1,27 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import BrowserOnly from '@docusaurus/BrowserOnly';
 import Head from '@docusaurus/Head';
 import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
-import {authClient, getAuthUser} from '../lib/auth-client';
+import {authClient, getAuthUser, type AuthUser} from '../lib/auth-client';
 import styles from './login.module.css';
 import CorePassLogin, {type CorePassMode} from '../components/CorePassLogin';
 
 function LoginCard({mode, setMode}: {mode: CorePassMode; setMode: (mode: CorePassMode) => void}): React.JSX.Element {
-	const {data, isPending} = authClient.useSession();
-	const user = getAuthUser(data);
+	// Better Auth re-enters isPending after a passkey response. Replacing the
+	// form then loses its verification result, error, and recovery challenge.
+	// Only use the initial session to choose which view to open.
+	const [user, setUser] = useState<AuthUser | null>();
+	useEffect(() => {
+		let active = true;
+		void authClient.getSession()
+			.then(({data}) => {if (active) setUser(getAuthUser(data));})
+			.catch(() => {if (active) setUser(null);});
+		return () => {active = false;};
+	}, []);
 
-	if (isPending) return <div className={styles.status}>Checking your session…</div>;
-	if (user && !user.isAnonymous) {
+	if (user === undefined) return <div className={styles.status}>Checking your session…</div>;
+	if (user?.coreId && !user.isAnonymous && mode === 'login') {
 		return <div className={styles.signedIn}><p>Your account is ready.</p><Link className={styles.continueButton} to="/account">Continue to your account</Link></div>;
 	}
 

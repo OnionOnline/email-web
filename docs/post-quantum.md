@@ -24,7 +24,9 @@ The Onion Email gateway recognizes encrypted OpenPGP mail; it does not generate,
 
 ## Check GnuPG and create an encryption key
 
-Run `gpg --version`. This excerpt is from the tested installation:
+**[GnuPG 2.5.1](https://lists.gnupg.org/pipermail/gnupg-announce/2024q3/000485.html) is the minimum version** for LibrePGP hybrid encryption with the final ML-KEM format. [GnuPG 2.5.0](https://dev.gnupg.org/T7189.html) introduced the `pqc` profile with an experimental key format that later versions cannot use.
+
+Use a current release. Run `gpg --version` and look for `Kyber` on the `Pubkey` line. We tested the commands in this guide with GnuPG 2.5.24.
 
 ```text
 gpg (GnuPG) 2.5.24
@@ -33,7 +35,7 @@ Supported algorithms:
 Pubkey: RSA, Kyber, ELG, DSA, ECDH, ECDSA, EDDSA
 ```
 
-In GnuPG 2.5.24, `Kyber` in the supported public-key algorithm list indicates ML-KEM-family encryption support; it does **not** indicate ML-DSA signing support. Check your own installed version and capabilities. The following commands were tested with GnuPG 2.5.24. Replace the illustrative address with your own.
+`Kyber` indicates support for ML-KEM encryption. Post-quantum signatures require separate ML-DSA support. Replace the example address with your own when generating a key.
 
 ```bash
 gpg --version
@@ -44,7 +46,7 @@ gpg --quick-generate-key \
 
 `--quick-generate-key` creates a certificate; `pqc` selects GnuPG's LibrePGP post-quantum encryption profile; `default` gives the primary key its default signing/certification use; `3y` sets a three-year expiry. On the tested build, this produced an Ed25519 signing/certification primary key and a hybrid Kyber/Brainpool encryption subkey. It **does not** create a post-quantum signing key. GnuPG's LibrePGP format is not interchangeable with RFC 9980 version 6 certificates.
 
-GnuPG 2.5.24 also accepts this opt-in command:
+The optional RFC 9980 mode (`--allow-9980`) requires **[GnuPG 2.5.23](https://dev.gnupg.org/T8425.html) or later**.
 
 ```bash
 gpg --allow-9980 --quick-generate-key \
