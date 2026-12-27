@@ -4,7 +4,7 @@ import {ArrowLeft, Bell, CheckCircle2, Trash2, X} from 'lucide-react';
 import ConfirmDialog from '../ConfirmDialog';
 import styles from './styles.module.css';
 
-type NotificationState = {email:string|null;prompted:boolean};
+type NotificationState = {email: string | null; prompted: boolean; suggestedEmail?: string};
 
 async function request(path:string, init?:RequestInit):Promise<NotificationState> {
 	const response=await fetch(path,{headers:{'Content-Type':'application/json'},...init});
@@ -22,7 +22,18 @@ export default function NotificationEmail({promptOnly=false}:{promptOnly?:boolea
 	const [error,setError]=useState('');
 	const [status,setStatus]=useState('');
 	const [confirmation,setConfirmation]=useState<'skip'|'remove'|null>(null);
-	useEffect(()=>{let active=true;void request('/api/notification-email').then(result=>{if(active){setState(result);setEmail(result.email??'');}}).catch(cause=>{if(active)setError(cause instanceof Error?cause.message:'Could not load notification settings.');}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
+	useEffect(() => {
+		let active = true;
+		void request(promptOnly ? '/api/notification-email?prompt=1' : '/api/notification-email').then(result => {
+			if (!active) return;
+			const {suggestedEmail, ...choice} = result;
+			setState(choice);
+			setEmail(choice.email ?? (promptOnly && !choice.prompted ? suggestedEmail : undefined) ?? '');
+		}).catch(cause => {
+			if (active) setError(cause instanceof Error ? cause.message : 'Could not load notification settings.');
+		}).finally(() => {if (active) setLoading(false);});
+		return () => {active = false;};
+	}, [promptOnly]);
 	useEffect(()=>{if(!status)return;const timeout=window.setTimeout(()=>setStatus(''),5000);return()=>window.clearTimeout(timeout);},[status]);
 	async function save(event:React.FormEvent):Promise<void>{
 		event.preventDefault();if(state.email)return;setBusy(true);setError('');setStatus('');
@@ -31,7 +42,7 @@ export default function NotificationEmail({promptOnly=false}:{promptOnly?:boolea
 	}
 	async function skip():Promise<void>{
 		setBusy(true);setError('');
-		try{setState(await request('/api/notification-email',{method:'PUT',body:JSON.stringify({skip:true})}));setConfirmation(null);setStatus('You can add a notification email later in settings.');}
+		try{setState(await request('/api/notification-email',{method:'PUT',body:JSON.stringify({skip:true})}));setEmail('');setConfirmation(null);setStatus('You can add a notification email later in settings.');}
 		catch(cause){setError(cause instanceof Error?cause.message:'Could not save your choice.');}finally{setBusy(false);}
 	}
 	async function remove():Promise<void>{

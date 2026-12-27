@@ -5,6 +5,7 @@ import {test} from 'node:test';
 import vm from 'node:vm';
 import ICAN from '@blockchainhub/ican';
 import {transformSync} from 'esbuild';
+import {DestinationVerificationError, destinationStatus} from '../worker/destination-verification.ts';
 import {MAX_REFERRALS, mergeReferrals, normalizeReferrals, parsePendingReferrals, REFERRAL_PENDING_MS} from '../src/lib/referrals.ts';
 import {addPaidPeriods, corepayCheckoutUrl, coreportCheckoutUrl, coreportSettlementMatches, oneTimePriceCents, paidAmountMatches, PRICE_PER_PERIOD_CENTS} from '../worker/payment-methods.ts';
 
@@ -78,6 +79,8 @@ test('checkout does not reserve a name; first verified payment claims it and the
 	try {
 		const notices=[];
 		env.EMAIL={send:async notice=>{notices.push(notice);}};
+		// A pending CorePass suggestion has not been approved for account notices.
+		db.exec("INSERT INTO account_notification (userId,email,dismissed,updatedAt) VALUES ('owner','suggested@example.com',0,unixepoch())");
 		db.exec("INSERT INTO user (id,name,email,createdAt,updatedAt) VALUES ('other','Other','other@example.com',0,0)");
 		const form={sourceAddress:'winner@onion.email',destinationAddress:'inbox@example.com',preservePlus:true,whitelistMode:'default',whitelistId:null,requireSignature:false};
 		const request=()=>new Request('https://onion.email/api/alias-purchases',{method:'POST',body:JSON.stringify({form,provider:'coreport',periods:12})});
@@ -185,7 +188,7 @@ test('recurring payments received before a replacement address are credited once
 });
 
 const source = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8').replace(/^import .*;$/gm, '').replace('export default {', 'const worker = {');
-const context = vm.createContext({Response, Request, crypto, URL, Error, normalizeReferrals, mergeReferrals, corepayCheckoutUrl, coreportCheckoutUrl, coreportSettlementMatches, addPaidPeriods, oneTimePriceCents, paidAmountMatches, PRICE_PER_PERIOD_CENTS, COREPORT_BASE_URL: 'https://coreport.net', COREPAY_BASE_URL:'https://corepay.money', paymentSettings: () => ({coreport:true,corepay:true}), verifyCoreportSignature: async()=>true, verifyCorepaySignature:async()=>true});
+const context = vm.createContext({Response, Request, crypto, URL, Error, DestinationVerificationError, destinationStatus, normalizeReferrals, mergeReferrals, corepayCheckoutUrl, coreportCheckoutUrl, coreportSettlementMatches, addPaidPeriods, oneTimePriceCents, paidAmountMatches, PRICE_PER_PERIOD_CENTS, COREPORT_BASE_URL: 'https://coreport.net', COREPAY_BASE_URL:'https://corepay.money', paymentSettings: () => ({coreport:true,corepay:true}), verifyCoreportSignature: async()=>true, verifyCorepaySignature:async()=>true});
 vm.runInContext(transformSync(source, {loader:'ts'}).code, context);
 
 function setup() {

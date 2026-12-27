@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import {RE2JS} from 're2js';
 import {transformSync} from 'esbuild';
 import {GRACE_SECONDS, RETENTION_SECONDS} from '../worker/billing.ts';
+import {retainCoreIdOnly} from '../worker/corepass.ts';
 
 // Exercise the actual API functions and SQL against an isolated SQLite database.
 const source = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8').replace(/^import .*;$/gm, '');
@@ -31,11 +32,14 @@ function setup() {
 	db.exec("INSERT INTO user (id, name, email, createdAt, updatedAt) VALUES ('owner', 'Owner', 'owner@example.com', 0, 0)");
 	db.exec("INSERT INTO sender_whitelist (id, userId, name, createdAt) VALUES ('list-owner', 'owner', 'main', 0)");
 	db.exec("INSERT INTO email_redirection (id, userId, sourceAddress, destinationAddress, createdAt, updatedAt) VALUES ('existing', 'owner', 'existing@onion.email', 'private@example.com', 0, 0)");
-	const env = {COREPORT_MERCHANT_CORE_ID:'CB147899FE017F4F5EB97D5E1E25A06E2F12DCB9EE01',DB: {prepare(sql) {return {bind(...args) {return {
-		async run() {return {meta: {changes: Number(db.prepare(sql).run(...args).changes)}};},
-		async first() {return db.prepare(sql).get(...args) ?? null;},
-		async all() {return {results: db.prepare(sql).all(...args)};},
-	};}};}}};
+	const env = {COREPORT_MERCHANT_CORE_ID:'CB147899FE017F4F5EB97D5E1E25A06E2F12DCB9EE01',DB: {
+		async batch(statements) {return Promise.all(statements.map(statement => statement.run()));},
+		prepare(sql) {return {bind(...args) {return {
+			async run() {return {meta: {changes: Number(db.prepare(sql).run(...args).changes)}};},
+			async first() {return db.prepare(sql).get(...args) ?? null;},
+			async all() {return {results: db.prepare(sql).all(...args)};},
+		};}};},
+	}};
 	return {db, env};
 }
 const request = (body) => new Request('https://onion.email/api/redirections', {method: 'POST', body: JSON.stringify({sourceAddress: 'test@onion.email', destinationAddress: 'private@example.com', ...body})});
@@ -284,6 +288,58 @@ test('removing a whitelist also removes its sender entries', async () => {
 		assert.equal((await context.addWhitelistEntry(entryRequest({kind:'email',value:'codes@example.com'}),'owner','list-owner',env)).status,201);
 		assert.equal((await context.deleteWhitelist('owner','list-owner',env)).status,204);
 		assert.equal(db.prepare("SELECT COUNT(*) AS count FROM sender_whitelist_entry WHERE userId='owner'").get().count,0);
+	} finally {db.close();}
+});
+
+function pendingRegistration(db, providedTill = null) {
+	db.exec("UPDATE user SET isAnonymous = 1 WHERE id = 'owner'");
+	db.prepare("INSERT INTO corepass_profile (id, userId, coreId, o18y, o21y, kyc, providedTill) VALUES ('profile', 'owner', 'CB01EXAMPLE', 0, 0, 0, ?)").run(providedTill);
+}
+
+for (const choice of [{email: 'edited@example.com'}, {skip: true}]) {
+	test(`registration suggests a private, unsaved address until ${choice.skip ? 'skip' : 'save'}`, async () => {
+		const {db, env} = setup();
+		try {
+			pendingRegistration(db);
+			const suggestedEmail = 'primary+news@example.com';
+			await retainCoreIdOnly(env.DB, 'owner', suggestedEmail);
+			const read = async (id, prompt) => (await context.getNotificationEmail(id, env, prompt)).json();
+			assert.deepEqual(await read('owner', true), {email: null, prompted: false, suggestedEmail});
+			assert.deepEqual(await read('owner', false), {email: null, prompted: false});
+			assert.deepEqual(await read('another-user', true), {email: null, prompted: false});
+			const profile = () => ({...db.prepare("SELECT email, dismissed FROM account_notification WHERE userId = 'owner'").get()});
+			assert.deepEqual(profile(), {email: suggestedEmail, dismissed: 0});
+			assert.equal(db.prepare("SELECT email FROM user WHERE id = 'owner'").get().email, 'owner@corepass.onion.email');
+
+			const request = new Request('https://onion.email/api/notification-email', {method: 'PUT', body: JSON.stringify(choice)});
+			assert.equal((await context.setNotificationEmail(request, 'owner', env)).status, 200);
+			assert.deepEqual(profile(), {email: choice.email ?? null, dismissed: 1});
+			await retainCoreIdOnly(env.DB, 'owner', 'later@example.com');
+			assert.deepEqual(await read('owner', true), {email: choice.email ?? null, prompted: true});
+		} finally {db.close();}
+	});
+}
+
+test('expired CorePass data cannot prefill the notification form', async () => {
+	const {db, env} = setup();
+	try {
+		pendingRegistration(db, Math.floor(Date.now() / 1000) - 1);
+		await retainCoreIdOnly(env.DB, 'owner', 'shared@example.com');
+		assert.equal(db.prepare('SELECT * FROM account_notification').get(), undefined);
+	} finally {db.close();}
+});
+
+test('only unconfirmed suggestions expire when registration is abandoned', async () => {
+	const {db, env} = setup();
+	try {
+		pendingRegistration(db);
+		await retainCoreIdOnly(env.DB, 'owner', 'shared@example.com');
+		db.exec("UPDATE account_notification SET updatedAt = unixepoch() - 601");
+		db.exec("INSERT INTO user (id,name,email,createdAt,updatedAt) VALUES ('other','Other','other@example.com',0,0)");
+		db.exec("INSERT INTO account_notification (userId,email,dismissed,updatedAt) VALUES ('other','saved@example.com',1,0)");
+		assert.deepEqual(await (await context.getNotificationEmail('owner', env, true)).json(), {email: null, prompted: false});
+		await vm.runInContext('worker', context).scheduled({scheduledTime: Date.now()}, env);
+		assert.deepEqual(db.prepare('SELECT email FROM account_notification').all().map(row => row.email), ['saved@example.com']);
 	} finally {db.close();}
 });
 

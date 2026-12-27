@@ -3,7 +3,7 @@ import {mergeReferrals, normalizeReferrals} from '../src/lib/referrals';
 import {betterAuth} from 'better-auth';
 import {anonymous} from 'better-auth/plugins';
 import {passkey} from '@better-auth/passkey';
-import {corepassPasskey, handlePasskeyDataRoute} from 'better-auth-corepass-passkey';
+import {corepassPasskey, handlePasskeyDataRoute, type EnrichmentBody} from 'better-auth-corepass-passkey';
 import {retainCoreIdOnly} from './corepass';
 import {betterConnect, allChains} from 'better-connect';
 import Stripe from 'stripe';
@@ -98,6 +98,7 @@ const EMAIL_PATTERN = /^[a-z0-9.!#$%&'+*\/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61
 const DAY_SECONDS = 86_400;
 const WHITELIST_NAME_PATTERN = /^[a-z_-]{1,16}$/;
 const HOUR_SECONDS = 3_600;
+const NOTIFICATION_DRAFT_SECONDS = 10 * 60;
 const RESERVED_LOCAL_PARTS = new Set([
 	'abuse',
 	'admin',
@@ -181,8 +182,11 @@ function createAuth(request: Request, env: AuthEnv) {
 				finalize: 'after',
 				publicKeyMismatch: 'reject',
 				deleteAccountWithoutPasskeyAfterMs: 0,
-				async onEnriched({userId}) {
-					await retainCoreIdOnly(env.DB, userId);
+				async onEnriched({userId, ctx}) {
+					// Only use the signed email. The account itself may have a generated login address.
+					const email = (ctx as {body?: EnrichmentBody})?.body?.userData?.email?.trim() ?? '';
+					const prefill = validEmail(email) && !/(@corepass\.onion\.email|\.invalid)$/i.test(email) ? email : undefined;
+					await retainCoreIdOnly(env.DB, userId, prefill);
 				},
 			}),
 			...(connectEnabled ? [betterConnect({origin, chains: allChains.filter((chain) => chain.namespace !== 'monero')})] : []),
@@ -461,7 +465,7 @@ async function notifyAliasPurchaseConflict(purchase: AliasPurchaseRow, env: Auth
 	if (!env.EMAIL) return;
 	const accountUrl = `${env.BETTER_AUTH_URL || 'https://onion.email'}/account/order`;
 	try {
-		const notification = await env.DB.prepare('SELECT email FROM account_notification WHERE userId = ?').bind(purchase.userId).first<{email:string|null}>();
+		const notification = await env.DB.prepare('SELECT email FROM account_notification WHERE userId = ? AND dismissed = 1').bind(purchase.userId).first<{email:string|null}>();
 		const recipient = notification?.email || purchase.destinationAddress;
 		const message = `Another verified payment claimed ${purchase.sourceAddress} first. Your payment is recorded. Choose a different available Onion Email address for this paid order without paying again: ${accountUrl}`;
 		await env.EMAIL.send({to: recipient, from: {email: 'notifications@onion.email', name: 'Onion Email'}, replyTo: 'info@onion.email', subject: 'Choose another address for your paid Onion Email order', text: message, html: `<p>Another verified payment claimed ${escapeHtml(purchase.sourceAddress)} first. Your payment is recorded.</p><p><a href="${escapeHtml(accountUrl)}">Choose a different address without paying again</a></p>`});
@@ -1006,14 +1010,16 @@ async function handleStripeWebhook(request: Request, env: AuthEnv): Promise<Resp
 	return json({received: true});
 }
 
-function validWhitelistEmail(value: string): boolean {
+function validEmail(value: string): boolean {
 	const local = value.slice(0, value.lastIndexOf('@'));
 	return value.length <= 254 && local.length <= 64 && !local.startsWith('.') && !local.endsWith('.') && !local.includes('..') && EMAIL_PATTERN.test(value);
 }
 
-async function getNotificationEmail(userId: string, env: AuthEnv): Promise<Response> {
-	const row = await env.DB.prepare('SELECT email, dismissed FROM account_notification WHERE userId = ?').bind(userId).first<{email:string|null;dismissed:number}>();
-	return json({email: row?.email ?? null, prompted: Boolean(row)});
+async function getNotificationEmail(userId: string, env: AuthEnv, promptOnly = false): Promise<Response> {
+	const row = await env.DB.prepare('SELECT email, dismissed FROM account_notification WHERE userId = ? AND (dismissed = 1 OR updatedAt > unixepoch() - ?)')
+		.bind(userId, NOTIFICATION_DRAFT_SECONDS).first<{email: string | null; dismissed: number}>();
+	if (row?.dismissed === 1) return json({email: row.email, prompted: true});
+	return json({email: null, prompted: false, suggestedEmail: promptOnly ? row?.email : undefined});
 }
 
 async function setNotificationEmail(request: Request, userId: string, env: AuthEnv): Promise<Response> {
@@ -1023,7 +1029,7 @@ async function setNotificationEmail(request: Request, userId: string, env: AuthE
 		return json({email:null,prompted:true});
 	}
 	const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-	if (!validWhitelistEmail(email)) return json({error:'Enter a valid notification email address of up to 254 characters.'},400);
+	if (!validEmail(email)) return json({error:'Enter a valid notification email address of up to 254 characters.'},400);
 	await env.DB.prepare('INSERT INTO account_notification (userId, email, dismissed, updatedAt) VALUES (?, ?, 1, ?) ON CONFLICT(userId) DO UPDATE SET email = excluded.email, dismissed = 1, updatedAt = excluded.updatedAt').bind(userId,email,Math.floor(Date.now()/1000)).run();
 	return json({email,prompted:true});
 }
@@ -1093,7 +1099,7 @@ async function addWhitelistEntry(request: Request, userId: string, listId: strin
 	if (!value || value.length > 512) return json({error: 'Whitelist entries must be between 1 and 512 characters.'}, 400);
 	if (body.kind === 'email') {
 		value = value.toLowerCase();
-		if (!validWhitelistEmail(value)) return json({error: 'Enter a valid email address.'}, 400);
+		if (!validEmail(value)) return json({error: 'Enter a valid email address.'}, 400);
 	} else {
 		const validation = validateWhitelistRegex(value);
 		if (validation.error) return json({error: validation.error}, 400);
@@ -1135,7 +1141,7 @@ async function handleApi(request: Request, env: AuthEnv): Promise<Response> {
 	if (!user) return json({error: 'Authentication required.'}, 401);
 	if (url.pathname === '/api/referral' && request.method === 'POST') return saveAccountReferral(request, user.id, env);
 	if (url.pathname === '/api/destination-verification' && request.method === 'POST') return checkOrRequestDestination(request, user.id, env);
-	if (url.pathname === '/api/notification-email' && request.method === 'GET') return getNotificationEmail(user.id,env);
+	if (url.pathname === '/api/notification-email' && request.method === 'GET') return getNotificationEmail(user.id, env, url.searchParams.get('prompt') === '1');
 	if (url.pathname === '/api/notification-email' && request.method === 'PUT') return setNotificationEmail(request,user.id,env);
 	if (url.pathname === '/api/notification-email' && request.method === 'DELETE') return deleteNotificationEmail(user.id,env);
 	if (url.pathname === '/api/whitelists' && request.method === 'GET') return listWhitelists(user.id, env);
@@ -1247,5 +1253,6 @@ export default {
 		const scheduledAt=Math.floor(controller.scheduledTime/1000);
 		await sendLifecycleNotices(env,scheduledAt);
 		await deleteExpiredAliases(env,scheduledAt);
+		await env.DB.prepare('DELETE FROM account_notification WHERE dismissed = 0 AND updatedAt <= ?').bind(scheduledAt - NOTIFICATION_DRAFT_SECONDS).run();
 	},
 } satisfies ExportedHandler<AuthEnv>;

@@ -14,10 +14,11 @@ When using CorePass on an Android phone to sign in on a computer, turn on Blueto
 1. Choose **Create an account**, then **Register with CorePass**.
 2. Create a passkey with CorePass when your browser prompts you.
 3. Approve the Core ID request in CorePass. The page waits for the signed response and opens your account when verification finishes.
+4. If CorePass shares an email address, the notification form fills it in for you. You can edit it, enter a different address, or choose **Skip for now**. Only **Save email** enables notifications. You can change your choice later in [account settings](/account/settings).
 
 Use a CorePass version that supports Onion Email. Older builds may create the passkey without sending the Core ID response; registration then remains on the waiting screen.
 
-Only the verified Core ID is retained for account recovery. The portal does not use your CorePass email, age, KYC status, or other profile fields. You cannot access aliases until your Core ID is verified.
+Account recovery uses only your verified Core ID. You cannot access aliases until your Core ID is verified.
 
 ## Recover a lost passkey
 

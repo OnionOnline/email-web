@@ -1,16 +1,11 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {generateKeyPairSync, sign} from 'node:crypto';
-import {createRequire} from 'node:module';
-import {join} from 'node:path';
 
 // Run against `wrangler dev` after applying local D1 migrations.
 const base = 'http://localhost:8787';
 const origin = 'https://onion.email';
-const require = createRequire(import.meta.url);
-const pluginRequire = createRequire(import.meta.resolve('better-connect'));
-const protocolPackage = pluginRequire.resolve('connect-protocol/package.json');
-const {canonicalMessage, chains, accountFor} = await import(join(protocolPackage, '..', require(protocolPackage).main));
+const {canonicalMessage, chains, accountFor} = await import(new URL('./protocol/index.js', import.meta.resolve('better-connect')));
 
 async function call(path, body, requestOrigin = origin) {
 	return fetch(`${base}/api/auth/wallet-connect/${path}`, {
@@ -65,6 +60,8 @@ test('Connect signs in, reuses wallet identity, and rejects unauthorized redempt
 		assert.ok(session.user.id);
 		if (userId) assert.equal(session.user.id, userId);
 		userId = session.user.id;
+		const notification = await fetch(`${base}/api/notification-email?prompt=1`, {headers});
+		assert.deepEqual(await notification.json(), {email: null, prompted: false});
 		assert.equal((await fetch(`${base}/api/redirections`, {headers})).status, 200);
 		assert.equal((await call('redeem', credentials(created))).status, 400);
 		assert.equal((await call('approve', proof)).status, 400);

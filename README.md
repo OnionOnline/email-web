@@ -32,7 +32,7 @@ Connect uses a wallet QR code or `connect://` link, then redeems the approved re
 
 All built-in Connect chains except Monero are enabled. The library's Monero verifier requires a Node WASM loader that cannot run in this worker runtime.
 
-Account notification addresses are separate from sign-in identities and alias destinations. The portal asks for one after registration and lets users change or remove it in settings. Payment and deletion reminders go only to this chosen address.
+Account notification addresses are separate from sign-in identities and alias destinations. After registration, the portal suggests the email address shared by CorePass, if present. Users can edit it, save it, or skip the prompt. They can change or remove a saved address in settings.
 
 To run the local authentication integration tests, apply local migrations and start `wrangler dev` on port 8787 with `BETTER_AUTH_URL=https://onion.email`, a test Better Auth secret. Run `node --test test/connect-auth.test.mjs`. Tests create wallet users in local D1 and cover signed approval, session creation, repeat login, replay rejection, cancellation.
 
@@ -52,7 +52,7 @@ This command generates static content into the `build` directory and can be serv
 4. Run `npm run db:migrate:dev` and `npm run deploy:worker:dev` for development, or `npm run db:migrate:remote` and `npm run deploy:worker` for production. The inbound `email-worker` binds to both databases: only `dev@onion.email` uses development; all other recipients use production. `migrations/0001_portal_initial.sql` is a fresh-install schema; do not apply it to an existing portal database.
 
 The initial schema includes the CorePass login tables. The asset routing also sends `/webauthn/data` and `/webauthn/restore/*` to the Worker. The CorePass app must reach those paths on the same HTTPS origin used for passkey registration.
-The CorePass Android, iOS, and Flutter enrichment checks in `new-corepass` also need a release that recognizes `onion.email` and sends only the signed Core ID for this relying party. Older app builds only recognize `web-portal` relying-party IDs and cannot finish this registration flow.
+CorePass must recognize `onion.email` and send the signed Core ID for this relying party. Sharing `userData.email` is optional. Older app builds only recognize `web-portal` relying-party IDs and cannot finish this registration flow.
 
 The Better Auth secret should contain at least 32 random characters. Never commit `.dev.vars`.
 
@@ -71,6 +71,8 @@ Existing KV redirections are migrated to D1 manually. The KV namespace can be re
 ### CorePass sign-in and recovery
 
 CorePass appears first on the login screen. A new user starts with an anonymous Better Auth session, creates a CorePass passkey, then approves the signed Core ID request in CorePass. The account is available after the Core ID is verified. The Worker stores the Core ID needed for account recovery, discards other CorePass profile fields, and uses a service placeholder instead of a personal email address. Connect remains a separate sign-in method.
+
+The existing `account_notification` row holds the optional registration suggestion with `dismissed = 0`. Only a saved address with `dismissed = 1` can receive account notices. Skipping clears the address. Unconfirmed suggestions expire after ten minutes and the hourly job removes them.
 
 For a lost passkey, **Recover account** creates a short-lived challenge. The user scans its QR code or opens CorePass, approves the signed restore request, and registers a replacement passkey. Existing passkeys are revoked after the replacement succeeds. An unverified registration session cannot access aliases or billing.
 
